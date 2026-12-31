@@ -1,5 +1,6 @@
 import { z } from "zod";
 export * from "./management.js";
+import { resourceId } from "./management.js";
 
 const address = z
   .email({
@@ -42,10 +43,43 @@ export const recipientStates = [
   "submitted",
   "failed",
   "unknown",
+  "delivered",
+  "bounced",
+  "complained",
+  "rejected",
+  "suppressed",
 ] as const;
 export const recipientStatus = z.enum(recipientStates);
 export const emailStatus = z.enum([...recipientStatus.options, "processing", "partial"]);
+export const deliveryReason = z.enum([
+  "throttled",
+  "provider_rejected",
+  "provider_configuration",
+  "ambiguous",
+  "permanent_failure",
+  "not_spam",
+  "hard_bounce",
+  "soft_bounce",
+  "undetermined_bounce",
+  "complaint",
+  "provider_suppressed",
+  "provider_delay",
+  "rendering_failure",
+  "domain_ineligible",
+  "manual",
+  "retry_exhausted",
+  "temporary_failure",
+  "handoff_expired",
+]);
+export type DeliveryReason = z.infer<typeof deliveryReason>;
+const diagnostics = {
+  reason: deliveryReason.nullable(),
+  messageId: z.string().nullable(),
+};
 export const recipient = z.object({
+  id: resourceId,
+  ...diagnostics,
+  updatedAt: z.iso.datetime(),
   address,
   status: recipientStatus,
   attempts: z.int().nonnegative(),
@@ -57,6 +91,37 @@ export const email = z.object({
   createdAt: z.iso.datetime(),
   status: emailStatus,
   recipients: z.array(recipient).min(1),
+});
+export const deliveryEvent = z.object({
+  id: resourceId,
+  recipientId: resourceId,
+  attempt: z.int().nonnegative(),
+  status: recipientStatus,
+  source: z.enum(["sendock", "provider"]),
+  ...diagnostics,
+  occurredAt: z.iso.datetime(),
+  recordedAt: z.iso.datetime(),
+});
+export type DeliveryEvent = z.infer<typeof deliveryEvent>;
+export const eventPage = z.object({
+  data: z.array(deliveryEvent),
+  nextCursor: resourceId.nullable(),
+});
+export const addSuppression = z.strictObject({ address });
+export const suppression = z.object({
+  id: resourceId,
+  address,
+  reason: z.enum(["manual", "complaint", "hard_bounce"]),
+  createdAt: z.iso.datetime(),
+  removedAt: z.iso.datetime().nullable(),
+  recipientId: resourceId.nullable(),
+  createdByKeyId: resourceId.nullable(),
+  removedByKeyId: resourceId.nullable(),
+});
+export type Suppression = z.infer<typeof suppression>;
+export const suppressionPage = z.object({
+  data: z.array(suppression),
+  nextCursor: resourceId.nullable(),
 });
 export const errorCode = z.enum([
   "invalid_request",

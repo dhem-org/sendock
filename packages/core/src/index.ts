@@ -1,7 +1,9 @@
 import { access, digest, SendockError, type Authenticate, type Authorize } from "./access.js";
 import { domainService, type DomainStore } from "./domains.js";
 import { keyService, type KeyStore } from "./keys.js";
-import type { DnsOptions } from "./dns.js";
+import { historyService, type HistoryStore, type ProviderEvent } from "./history.js";
+export type { HistoryStore, ProviderEvent } from "./history.js";
+import type { DnsOptions, ProviderDomains } from "./dns.js";
 export {
   SendockError,
   digest,
@@ -13,8 +15,8 @@ export {
   type Credential,
   type Context,
 } from "./access.js";
-export type { Permission } from "@sendock/contracts";
-export type { DnsOptions, DnsResolver, RecordRequirement } from "./dns.js";
+export type { Permission, DeliveryReason } from "@sendock/contracts";
+export type { DnsOptions, DnsResolver, ProviderDomains, RecordRequirement } from "./dns.js";
 export type { DomainStore } from "./domains.js";
 export type { KeyStore } from "./keys.js";
 import {
@@ -24,13 +26,25 @@ import {
   type Email,
   type SendEmail,
   type RecipientStatus,
+  type DeliveryReason,
 } from "@sendock/contracts";
 
 export type Message = { from: string; to: string[]; subject: string; text?: string; html?: string };
-export type Delivery = Omit<Message, "to"> & { to: string; recipientId: string; attempt: number };
-export type Outcome = Extract<RecipientStatus, "submitted" | "deferred" | "failed" | "unknown">;
+export type Delivery = Omit<Message, "to"> & {
+  to: string;
+  recipientId: string;
+  attempt: number;
+  correlationId?: string;
+};
+export type Outcome = Extract<
+  RecipientStatus,
+  "submitted" | "deferred" | "failed" | "unknown" | "rejected"
+>;
+export type Submission = { status: Outcome; messageId?: string; reason?: DeliveryReason };
 export interface Provider {
-  send(delivery: Delivery): Promise<Outcome>;
+  policy?: string;
+  domains?: ProviderDomains;
+  send(delivery: Delivery): Promise<Outcome | Submission>;
 }
 export interface Queue {
   publish(recipientIds: string[]): Promise<void>;
@@ -41,6 +55,7 @@ export interface Queue {
 }
 export interface Database {
   domains: DomainStore;
+  history: HistoryStore;
   keys: KeyStore;
   findKey: Authenticate; // Receives only a SHA-256 digest.
   accept(
@@ -48,19 +63,26 @@ export interface Database {
     message: Message,
     idempotency?: { key: string; hash: string },
     domainId?: string,
+    policy?: string,
   ): Promise<{ id: string; replayed: boolean }>;
   get(organizationId: string, id: string): Promise<Email | null>;
   reserveBatch(): Promise<string[]>;
-  claim(recipientId: string): Promise<Delivery | null>;
-  finish(delivery: Delivery, outcome: Outcome, retrySeconds: number): Promise<void>;
+  claim(recipientId: string, policy?: string): Promise<Delivery | null>;
+  finish(delivery: Delivery, outcome: Submission, retrySeconds: number): Promise<void>;
 }
 export interface Logger {
   error(
-    event: "request_error" | "relay_error" | "dispatch_error" | "queue_error" | "database_error",
+    event:
+      | "request_error"
+      | "relay_error"
+      | "dispatch_error"
+      | "queue_error"
+      | "database_error"
+      | "feedback_error",
   ): void;
 }
 export interface Metrics {
-  increment(event: "accepted" | Outcome): void;
+  increment(event: RecipientStatus, source: "api" | "dispatch" | "provider"): void;
 }
 type Options = DnsOptions & {
   database: Database;
@@ -73,6 +95,10 @@ type Options = DnsOptions & {
 export function createSendock(options: Options) {
   const { database, auth, logger, metrics, queue, provider } = options;
   const authorize = access(auth ?? ((token) => database.findKey(digest(token))), options.authorize);
+  const providerDomains = options.providerDomains ?? provider?.domains;
+  if (provider && providerDomains && provider.policy !== providerDomains.policy)
+    throw new Error("Provider policies must match");
+  const history = historyService(database.history, authorize);
   function report(event: Parameters<Logger["error"]>[0]) {
     try {
       logger?.error(event);
@@ -80,18 +106,28 @@ export function createSendock(options: Options) {
       /* Telemetry must not change delivery semantics. */
     }
   }
-  function count(event: Parameters<Metrics["increment"]>[0]) {
+  function count(...args: Parameters<Metrics["increment"]>) {
     try {
-      metrics?.increment(event);
+      metrics?.increment(...args);
     } catch {
       /* Optional observer. */
     }
   }
   return {
     report,
-    domains: domainService(database.domains, authorize, options),
+    suppressions: history.suppressions,
+    // Trusted provider adapter only. Never mount this as a bearer API operation.
+    async ingest(event: ProviderEvent) {
+      if (await database.history.ingest(event)) count(event.status, "provider");
+    },
+    domains: domainService(
+      database.domains,
+      authorize,
+      providerDomains ? { ...options, providerDomains } : options,
+    ),
     apiKeys: keyService(database.keys, authorize),
     emails: {
+      events: history.events,
       async send(input: SendEmail, { token, key }: { token: string; key?: string | undefined }) {
         const { organizationId: org, domainId } = await authorize({ token }, "emails:send");
         const parsed = sendEmail.safeParse(input);
@@ -109,8 +145,9 @@ export function createSendock(options: Options) {
           message,
           key ? { key, hash: digest(JSON.stringify(message)) } : undefined,
           domainId ?? undefined,
+          providerDomains?.policy,
         );
-        if (!accepted.replayed) count("accepted");
+        if (!accepted.replayed) count("accepted", "api");
         return { id: accepted.id };
       },
       async get(id: string, { token }: { token: string }) {
@@ -130,18 +167,30 @@ export function createSendock(options: Options) {
               if (ids.length) await queue.publish(ids);
             },
             async process(id: string) {
-              const delivery = await database.claim(id);
+              const delivery = await database.claim(id, provider.policy);
               if (!delivery) return;
               // A thrown error can mean the provider accepted DATA but the reply was lost.
-              let outcome: Outcome;
+              let outcome: Submission;
               try {
-                outcome = await provider.send(delivery);
+                const result = await provider.send(delivery);
+                outcome = typeof result === "string" ? { status: result } : result;
               } catch {
-                outcome = "unknown";
+                outcome = { status: "unknown" };
               }
-              if (outcome === "deferred" && delivery.attempt >= 4) outcome = "failed";
+              if (outcome.status === "deferred" && delivery.attempt >= 4)
+                outcome = { status: "failed", reason: "retry_exhausted" };
+              if (!outcome.reason) {
+                const defaults = {
+                  deferred: "temporary_failure",
+                  failed: "permanent_failure",
+                  unknown: "ambiguous",
+                  rejected: "provider_rejected",
+                } as const;
+                if (outcome.status !== "submitted")
+                  outcome = { ...outcome, reason: defaults[outcome.status] };
+              }
               await database.finish(delivery, outcome, 5 * 2 ** (delivery.attempt - 1));
-              count(outcome);
+              count(outcome.status, "dispatch");
             },
           }
         : undefined,

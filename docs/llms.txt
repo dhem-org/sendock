@@ -8,6 +8,7 @@
 - [Embedding](embedding.md): composition, local processes and ownership
 - [Domains](domains.md): registration, TXT challenges, ownership vs provider readiness, suspension
 - [API keys](api-keys.md): operator bootstrap, upgrade path, least privilege, rotation and pagination
-- [Delivery](delivery.md): HTTP rules, failure handling and reconciliation
+- [Delivery](delivery.md): HTTP rules, recipient diagnostics, events, organization suppressions and reconciliation
+- [SES v2](ses.md): provider configuration, Easy DKIM, MAIL FROM, authenticated SNS → SQS, IAM, failure modes and tenant boundaries
 - [OpenAPI 3.1](openapi.json): generated from packages/contracts
 - [Agent instructions](../AGENTS.md): repository checks and change boundaries

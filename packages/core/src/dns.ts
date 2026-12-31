@@ -5,7 +5,16 @@ import { SendockError } from "./access.js";
 
 export type RecordRequirement = Pick<DnsResult, "name" | "type" | "expected">;
 export type DnsResolver = (name: string, type: RecordRequirement["type"]) => Promise<string[]>;
+export interface ProviderDomains {
+  policy: string;
+  conflict?(result: DnsResult): string | undefined;
+  inspect(
+    name: string,
+    provision: boolean,
+  ): Promise<{ ready: boolean; records: RecordRequirement[]; message: string }>;
+}
 export type DnsOptions = {
+  providerDomains?: ProviderDomains;
   resolver?: DnsResolver;
   dnsTimeoutMs?: number;
   providerDns?: (name: string) => RecordRequirement[];

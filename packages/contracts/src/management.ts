@@ -47,6 +47,7 @@ export const verification = z.object({
   domain,
   ownership: dnsResult,
   provider: z.array(dnsResult),
+  providerMessage: z.string().optional(),
 });
 export type Domain = z.infer<typeof domain>;
 export type DnsResult = z.infer<typeof dnsResult>;
@@ -59,6 +60,8 @@ export const permission = z.enum([
   "domains:manage",
   "domains:suspend",
   "keys:manage",
+  "suppressions:manage",
+  "domains:provision",
 ]);
 export type Permission = z.infer<typeof permission>;
 const keyName = z

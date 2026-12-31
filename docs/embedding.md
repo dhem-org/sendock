@@ -34,9 +34,9 @@ const sendock = createSendock({ database });
 app.use("/api/sendock/v1", expressAdapter(sendock));
 ```
 
-Mount before any global JSON parser to retain the adapter's size limit and error format. The router adds `/emails`, `/domains` and `/api-keys` and their resource routes, not another version prefix. Migrate the same database used by the worker. The HTTP process has no dependency on a live queue or SMTP connection.
+Mount before any global JSON parser to retain the adapter's size limit and error format. The router adds `/emails`, `/suppressions`, `/domains` and `/api-keys` and their resource routes, not another version prefix. Migrate the same database used by the worker. The HTTP process has no dependency on a live queue or SMTP connection.
 
-By default each request looks up the bearer token's SHA-256 digest. To integrate another identity system, inject an async `auth(token)` returning `{ organizationId, permissions }` or `null`. This **replaces** key verification. Validate issuer, membership, permissions and revocation in the host; never trust a caller-supplied organization. The optional `logger.error(event)` and `metrics.increment(event)` hooks take fixed event names only.
+By default each request looks up the bearer token's SHA-256 digest. To integrate another identity system, inject an async `auth(token)` returning `{ organizationId, permissions }` or `null`. This **replaces** key verification. Validate issuer, membership, permissions and revocation in the host; never trust a caller-supplied organization. The optional `logger.error(event)` and `metrics.increment(event, source)` hooks take bounded names only. For a host-owned Prometheus counter with labels `event` and `source`, pass `metrics: { increment: (event, source) => counter.inc({event, source}) }`. Count API acceptances, dispatch outcomes and unique provider events separately. A submission and subsequent Send notification are different observations, not two messages. This is operational telemetry, not a billable ledger or a complete count of database transitions.
 
 ## Dashboard and developer credentials
 
@@ -83,6 +83,29 @@ const check = await managed.domains.verify(registration.id, { token });
 This example assumes a controlled fixture or host resolver. Default lookups use Node DNS; a custom resolver returns one string per record (join TXT chunks, lowercase CNAME targets without a final dot, MX as `priority target`). Return an empty list or throw `ENODATA`/`ENOTFOUND` for absence. Other errors and the five-second default deadline count as temporary failures. Bound your own underlying I/O too; a timeout stops waiting, not arbitrary host work.
 
 `providerDns` declares additional required records. Omit it for generic SMTP. Keep it consistent on every management mount; an unconfigured mount cannot clear an established provider requirement. Disable and recheck existing registrations before switching policies. Workers use the persisted results, not live DNS. See [verification semantics](domains.md).
+
+## Embed SES instead of SMTP
+
+Only the SES host needs the optional provider package. Use the same settings and database for API and worker. For a separate HTTP process use `createSendock({database, providerDomains: ses.domains})` with the management role; no queue or feedback reader is needed there. The following uses a host-owned queue and database and assumes [AWS setup](ses.md) is complete:
+
+```ts
+import { sesProvider } from "@sendock/provider-ses";
+import { startFeedback } from "@sendock/provider-ses/feedback";
+import { createWorker } from "@sendock/worker";
+
+const settings = { region: "us-east-1", configurationSet: "receipts" };
+const ses = sesProvider(settings);
+const service = createSendock({ database, queue, provider: ses, logger, metrics });
+const feedback = startFeedback({ ...settings, topicArn, queueUrl }, service.ingest, service.report);
+const worker = createWorker(service);
+// Shutdown after stopping intake:
+await worker.close();
+await feedback.close();
+ses.close();
+// Close host queue, clients and pool last.
+```
+
+Inject an SDK v3 `SESv2Client` with matching Region and `maxAttempts: 1` as `sesProvider({ ...settings, client })`; for SQS pass a separate `client` to `startFeedback`. Injected clients are caller-owned. Never point at untrusted endpoints. Importing either module starts nothing. Feedback is a privileged adapter path, **not** an Express route. Other providers implement `Provider.send` (one recipient), optionally expose `policy` and `domains` for matching readiness, and supply authenticated, normalized events using the private handoff correlation ID. Do not create a retry loop in the adapter.
 
 ## Run a dedicated worker
 

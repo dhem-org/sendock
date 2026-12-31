@@ -1,8 +1,8 @@
 # Sendock
 
-Run a transactional email API on its own or mount it inside Express 5. Both use the same Node.js core, PostgreSQL outbox, BullMQ worker and SMTP provider. No Dhem account or external delivery service is needed.
+Run a transactional email API on its own or mount it inside Express 5. Both use the same Node.js core, PostgreSQL outbox, BullMQ worker and choice of SMTP or [Amazon SES v2](docs/ses.md). No Dhem account or external delivery service is needed.
 
-**Development preview.** The local stack captures mail in Mailpit. Sendock can verify DNS ownership and manage scoped credentials. It does not configure production signing, process bounces or prove inbox delivery. Don't expose this stack publicly or use real recipient data. Packages are private workspaces, not published releases.
+**Development preview.** The local stack captures mail in Mailpit. Sendock can verify DNS ownership and manage scoped credentials. SES adds Easy DKIM setup, asynchronous delivery history and automatic bounce/complaint suppressions. Neither provider proves inbox placement. Don't expose this stack publicly or use real recipient data. Packages are private workspaces, not published releases.
 
 ## Send a message with Docker Compose
 
@@ -32,9 +32,10 @@ HTTP `202` returns `{"id":"…"}` after PostgreSQL commits. Open [Mailpit](http:
 printf 'Email ID: '
 read -r id
 curl -fsS -H "Authorization: Bearer $SENDOCK_DEV_KEY" "http://127.0.0.1:3000/v1/emails/$id"
+curl -fsS -H "Authorization: Bearer $SENDOCK_DEV_KEY" "http://127.0.0.1:3000/v1/emails/$id/events?limit=20"
 ```
 
-Repeat the same request and key to get the original ID without sending again. Use a new key for a new message. `submitted` means the configured SMTP server accepted the message, not that it reached an inbox.
+Repeat the same request and key to get the original ID without sending again. Use a new key for a new message. `submitted` means provider acceptance. SMTP stops there; SES `delivered` means the recipient server accepted the message, not that it reached an inbox. Inspect each recipient’s `reason`, `attempts` and history. [Suppressions](docs/delivery.md#suppressions) block individual recipients without blocking the rest of a request.
 
 ## Manage domains and credentials
 
@@ -75,7 +76,8 @@ Stop the example with Ctrl-C and the stack with `docker compose down`. The Postg
 
 - [Local development and embedding](docs/embedding.md) — run from source, configure adapters and shut down safely.
 - [API and delivery behavior](docs/delivery.md) — validation, tenant boundaries, retries and reconciliation.
+- [SES installation](docs/ses.md) — optional AWS roles, DNS and private feedback via SNS → SQS. The default stack needs no AWS account.
 - [Generated OpenAPI 3.1](docs/openapi.json) · [Agent index](docs/llms.txt) · [Contributor instructions](AGENTS.md)
 - `bun run test` runs unit tests; `bun run test:integration` builds an isolated Compose stack and exercises both HTTP hosts through Mailpit.
 
-Planned licensing: AGPL-3.0 for the platform and MIT for the SDK. The dashboard, documentation site, SES, storage and SDK workspaces are placeholders.
+Planned licensing: AGPL-3.0 for the platform and MIT for the SDK. The dashboard, documentation site, storage and SDK workspaces are placeholders.

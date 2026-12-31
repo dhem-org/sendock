@@ -1,7 +1,7 @@
 import { onShutdown, workerRuntime } from "@sendock/runtime";
 import { createWorker } from "@sendock/worker";
 
-const runtime = workerRuntime();
+const runtime = await workerRuntime();
 const worker = createWorker(runtime.sendock);
 onShutdown(async () => {
   try {

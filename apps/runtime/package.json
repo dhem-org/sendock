@@ -8,6 +8,9 @@
       "import": "./dist/index.js"
     }
   },
+  "optionalDependencies": {
+    "@sendock/provider-ses": "workspace:*"
+  },
   "dependencies": {
     "@sendock/core": "workspace:*",
     "@sendock/database": "workspace:*",

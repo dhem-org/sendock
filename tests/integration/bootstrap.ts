@@ -80,13 +80,24 @@ export async function checkBootstrap(admin: Pool, connectionString: string) {
       await client.query(
         await readFile("packages/database/migrations/0001_management.sql", "utf8"),
       );
+      await client.query(`
+        INSERT INTO sendock.recipients(email_id,position,address)
+          SELECT id,0,'recipient@example.test' FROM sendock.emails;
+        INSERT INTO sendock.events(recipient_id,status,attempt)
+          SELECT id,status,0 FROM sendock.recipients;
+        INSERT INTO sendock.outbox(recipient_id) SELECT id FROM sendock.recipients;`);
+      await client.query(await readFile("packages/database/migrations/0002_feedback.sql", "utf8"));
       expect(
         (
           await client.query(
             `SELECT 1 FROM sendock.emails e
         JOIN sendock.domains d ON e.domain_id=d.id AND e.organization_id=d.organization_id
         JOIN sendock.api_keys k ON k.organization_id=e.organization_id
-        WHERE d.verified_at IS NOT NULL AND k.digest=$1 AND k.prefix IS NULL`,
+        JOIN sendock.recipients r ON r.email_id=e.id
+        JOIN sendock.events h ON h.recipient_id=r.id
+        JOIN sendock.outbox o ON o.recipient_id=r.id
+        WHERE d.verified_at IS NOT NULL AND k.digest=$1 AND k.prefix IS NULL
+          AND k.permissions=ARRAY['emails:send'] AND h.public_id IS NOT NULL AND h.status='accepted'`,
             [hash],
           )
         ).rowCount,
@@ -98,7 +109,9 @@ export async function checkBootstrap(admin: Pool, connectionString: string) {
     await migrateDatabase(pool);
     const first = await bootstrap(url.href);
     const identity = await postgresDatabase(pool).findKey(digest(first.token));
-    expect(identity?.permissions).toContain("keys:manage");
+    expect(identity?.permissions).toEqual(
+      expect.arrayContaining(["keys:manage", "suppressions:manage", "domains:provision"]),
+    );
     expect((await pool.query("SELECT id FROM sendock.organizations")).rowCount).toBe(1);
     expect((await pool.query("SELECT id FROM sendock.api_keys")).rowCount).toBe(1);
     expect(await run(connectionString, "seed", [])).not.toBe(0);

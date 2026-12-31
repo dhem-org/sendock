@@ -9,6 +9,7 @@ import type { Pool } from "pg";
 import { domains, emails, events, outbox, recipients, requests } from "./schema.js";
 import { domainStore, eligible } from "./domains.js";
 import { keyStore, lookupKey } from "./keys.js";
+import { historyStore, blocks } from "./history.js";
 import { dispatchStore } from "./dispatch.js";
 
 export async function migrateDatabase(pool: Pool) {
@@ -29,10 +30,11 @@ export function postgresDatabase(pool: Pool): Database {
   const db = drizzle(pool);
   return {
     domains: domainStore(db),
+    history: historyStore(db),
     keys: keyStore(db),
     findKey: lookupKey(db),
     ...dispatchStore(db),
-    async accept(organizationId, message, request, domainId) {
+    async accept(organizationId, message, request, domainId, policy) {
       return db.transaction(async (tx) => {
         const id = randomUUID();
         if (request) {
@@ -71,7 +73,10 @@ export function postgresDatabase(pool: Pool): Database {
           .select()
           .from(domains)
           .where(
-            and(eligible(organizationId, domain), domainId ? eq(domains.id, domainId) : undefined),
+            and(
+              eligible(organizationId, domain, policy),
+              domainId ? eq(domains.id, domainId) : undefined,
+            ),
           )
           .for("share");
         if (!sender)
@@ -87,14 +92,31 @@ export function postgresDatabase(pool: Pool): Database {
           domainId: sender.id,
           domainGeneration: sender.generation,
         });
-        const jobs = await tx
+        const denied = await blocks(tx, organizationId, to);
+        const rows = await tx
           .insert(recipients)
-          .values(to.map((address, position) => ({ emailId: id, position, address })))
-          .returning({ recipientId: recipients.id });
-        await tx
-          .insert(events)
-          .values(jobs.map((job) => ({ ...job, status: "accepted" as const, attempt: 0 })));
-        await tx.insert(outbox).values(jobs);
+          .values(
+            to.map((address, position) => {
+              const reason = denied.get(address.toLowerCase());
+              return {
+                emailId: id,
+                position,
+                address,
+                status: reason ? ("suppressed" as const) : ("accepted" as const),
+                reason,
+              };
+            }),
+          )
+          .returning({
+            recipientId: recipients.id,
+            status: recipients.status,
+            reason: recipients.reason,
+          });
+        await tx.insert(events).values(rows.map((row) => ({ ...row, attempt: 0 })));
+        const jobs = rows
+          .filter((row) => row.status === "accepted")
+          .map(({ recipientId }) => ({ recipientId }));
+        if (jobs.length) await tx.insert(outbox).values(jobs);
         return { id, replayed: false };
       });
     },
@@ -105,6 +127,10 @@ export function postgresDatabase(pool: Pool): Database {
           subject: emails.subject,
           createdAt: emails.createdAt,
           recipient: {
+            id: recipients.id,
+            reason: recipients.reason,
+            messageId: recipients.messageId,
+            updatedAt: recipients.updatedAt,
             address: recipients.address,
             status: recipients.status,
             attempts: recipients.attempts,
@@ -125,7 +151,10 @@ export function postgresDatabase(pool: Pool): Database {
           first.recipient.status,
           rows.map((row) => row.recipient.status),
         ),
-        recipients: rows.map((row) => row.recipient),
+        recipients: rows.map(({ recipient }) => ({
+          ...recipient,
+          updatedAt: recipient.updatedAt.toISOString(),
+        })),
       };
     },
   };

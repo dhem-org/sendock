@@ -6,6 +6,7 @@ function fixture() {
   const organizationId = crypto.randomUUID();
   const id = crypto.randomUUID();
   const database: Database = {
+    history: { add: vi.fn(), list: vi.fn(), remove: vi.fn(), events: vi.fn(), ingest: vi.fn() },
     domains: { register: vi.fn(), list: vi.fn(), get: vi.fn(), change: vi.fn(), verify: vi.fn() },
     keys: {
       create: vi.fn(),
@@ -58,6 +59,7 @@ it("authenticates by digest by default and accepts host auth without exposing it
   expect(accept).toHaveBeenCalledWith(
     organizationId,
     { ...input, to: [input.to] },
+    undefined,
     undefined,
     undefined,
   );

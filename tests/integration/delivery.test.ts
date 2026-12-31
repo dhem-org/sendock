@@ -4,6 +4,7 @@ import { createSendock, digest, type Outcome } from "@sendock/core";
 import { migrateDatabase, postgresDatabase } from "@sendock/database";
 import { bullQueue } from "@sendock/queue";
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { feedbackTests } from "./feedback.js";
 import { managementTests } from "./management.js";
 import { compose, start, token } from "./compose.js";
 
@@ -274,3 +275,4 @@ it("serializes duplicate claims and bounds safe retries independently per recipi
 }, 60000);
 
 managementTests(() => stack);
+feedbackTests(() => stack);

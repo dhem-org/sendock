@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { blocks } from "./history.js";
 import type { Database } from "@sendock/core";
 import { and, eq, lte, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
@@ -20,7 +22,7 @@ export function dispatchStore(
       `);
       return result.rows.map((r) => r.recipient_id);
     },
-    async claim(recipientId) {
+    async claim(recipientId, policy) {
       return db.transaction(async (tx) => {
         const match = eq(outbox.recipientId, recipientId);
         const [job] = await tx
@@ -50,6 +52,7 @@ export function dispatchStore(
                     eligible(
                       email.organizationId,
                       email.from.slice(email.from.lastIndexOf("@") + 1).toLowerCase(),
+                      policy,
                     ),
                     eq(domains.id, email.domainId),
                     eq(domains.generation, email.domainGeneration),
@@ -57,23 +60,42 @@ export function dispatchStore(
                 )
                 .for("share")
             : [];
-        if (!sender) {
-          const status = expired ? "unknown" : "failed";
-          await tx.update(recipients).set({ status }).where(eq(recipients.id, recipientId));
-          await tx.insert(events).values({ recipientId, status, attempt: recipient.attempts });
+        const block = sender
+          ? (await blocks(tx, email.organizationId, [recipient.address])).get(
+              recipient.address.toLowerCase(),
+            )
+          : undefined;
+        if (!sender || block) {
+          const status = expired ? "unknown" : block ? "suppressed" : "failed";
+          const reason = expired ? "handoff_expired" : (block ?? "domain_ineligible");
+          await tx
+            .update(recipients)
+            .set({ status, reason, updatedAt: sql`now()` })
+            .where(eq(recipients.id, recipientId));
+          await tx
+            .insert(events)
+            .values({ recipientId, status, reason, attempt: recipient.attempts });
           await tx.delete(outbox).where(match);
           return null;
         }
         const attempt = recipient.attempts + 1;
+        const correlationId = randomUUID();
         const expiry = sql`now()+interval '2 minutes'`;
         await tx.update(outbox).set({ runAt: expiry, relayAt: expiry }).where(match);
         await tx
           .update(recipients)
-          .set({ status: "submitting", attempts: attempt })
+          .set({
+            status: "submitting",
+            attempts: attempt,
+            correlationId,
+            reason: null,
+            updatedAt: sql`now()`,
+          })
           .where(eq(recipients.id, recipientId));
         await tx.insert(events).values({ recipientId, status: "submitting", attempt });
         return {
           recipientId,
+          correlationId,
           attempt,
           to: recipient.address,
           from: email.from,
@@ -83,24 +105,47 @@ export function dispatchStore(
         };
       });
     },
-    async finish({ recipientId, attempt }, status, retrySeconds) {
+    async finish({ recipientId, attempt, correlationId }, outcome, retrySeconds) {
+      const { status, messageId, reason } = outcome;
       await db.transaction(async (tx) => {
         const match = eq(outbox.recipientId, recipientId);
         const [job] = await tx.select().from(outbox).where(match).for("update");
-        if (!job) return;
-        const updated = await tx
+        const [current] = await tx
+          .select()
+          .from(recipients)
+          .where(eq(recipients.id, recipientId))
+          .for("update");
+        if (!current || current.attempts !== attempt || current.correlationId !== correlationId)
+          return;
+        if (current.messageId && current.messageId !== messageId && messageId)
+          throw new Error("Conflicting submission");
+        // Feedback or handoff expiry can beat the send response. Retain late
+        // evidence without downgrading delivery or resurrecting a retry.
+        if (!job) {
+          if (status !== "submitted") return;
+          await tx
+            .insert(events)
+            .values({ recipientId, status, attempt, messageId })
+            .onConflictDoNothing();
+          if (current.status === "unknown")
+            await tx
+              .update(recipients)
+              .set({ status, reason: null, messageId, updatedAt: sql`now()` })
+              .where(eq(recipients.id, recipientId));
+          return;
+        }
+        if (current.status !== "submitting") return;
+        await tx
           .update(recipients)
-          .set({ status })
-          .where(
-            and(
-              eq(recipients.id, recipientId),
-              eq(recipients.status, "submitting"),
-              eq(recipients.attempts, attempt),
-            ),
-          )
-          .returning({ id: recipients.id });
-        if (!updated.length) return;
-        await tx.insert(events).values({ recipientId, status, attempt });
+          .set({
+            status,
+            reason: reason ?? null,
+            messageId: messageId ?? null,
+            updatedAt: sql`now()`,
+            correlationId: status === "submitted" || status === "unknown" ? correlationId : null,
+          })
+          .where(eq(recipients.id, recipientId));
+        await tx.insert(events).values({ recipientId, status, attempt, reason, messageId });
         if (status === "deferred") {
           const due = sql`now() + ${retrySeconds} * interval '1 second'`;
           await tx.update(outbox).set({ runAt: due, relayAt: due }).where(match);
