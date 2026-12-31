@@ -15,6 +15,7 @@ export function lookupKey(db: NodePgDatabase): Authenticate {
     const [key] = await db
       .select({
         organizationId: k.organizationId,
+        keyId: k.id,
         permissions: k.permissions,
         domainId: k.domainId,
         expiresAt: k.expiresAt,

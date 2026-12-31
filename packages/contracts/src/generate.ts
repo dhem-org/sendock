@@ -7,6 +7,10 @@ const models = {
   SendEmail: c.sendEmail,
   Acceptance: c.acceptance,
   Email: c.email,
+  EventPage: c.eventPage,
+  AddSuppression: c.addSuppression,
+  Suppression: c.suppression,
+  SuppressionPage: c.suppressionPage,
   Error: c.apiError,
   RegisterDomain: c.registerDomain,
   UpdateDomain: c.updateDomain,
@@ -24,7 +28,8 @@ const content = (name: Model) => ({
   "application/json": { schema: { $ref: `#/components/schemas/${name}` } },
 });
 const error = (description: string) => ({ description, content: content("Error") });
-const id = [{ name: "id", in: "path", required: true, schema: schema(c.resourceId) }];
+const pathId = { name: "id", in: "path", required: true, schema: schema(c.resourceId) };
+const id = [pathId];
 const page = [
   { name: "after", in: "query", schema: schema(c.resourceId) },
   {
@@ -62,7 +67,7 @@ function operation(
       400: error("Invalid request"),
       401: error("Invalid, expired or revoked bearer token"),
       403: error("Permission, delegation or sender denied"),
-      ...(parameters === id || input === "CreateKey"
+      ...(parameters.includes(pathId) || input === "CreateKey"
         ? { 404: error("Not found in this organization") }
         : {}),
       ...(conflict ? { 409: error(conflict) } : {}),
@@ -74,7 +79,7 @@ function operation(
 const conflict = "Ownership conflict or concurrent state change";
 const spec = {
   openapi: "3.1.0",
-  info: { title: "Sendock", version: "1.1.0" },
+  info: { title: "Sendock", version: "1.2.0" },
   servers: [{ url: "/v1" }],
   security: [{ bearer: [] }],
   components: {
@@ -96,6 +101,45 @@ const spec = {
       get: operation("getEmail", "emails:read. Current recipient outcomes.", "Email", {
         parameters: id,
       }),
+    },
+    "/emails/{id}/events": {
+      get: operation(
+        "listEmailEvents",
+        "emails:read. Append order, not provider time.",
+        "EventPage",
+        {
+          parameters: [...id, ...page],
+        },
+      ),
+    },
+    "/suppressions": {
+      get: operation(
+        "listSuppressions",
+        "suppressions:manage. Includes removed entries.",
+        "SuppressionPage",
+        { parameters: page },
+      ),
+      post: operation("addSuppression", "suppressions:manage. Add a manual block.", "Suppression", {
+        status: 201,
+        input: "AddSuppression",
+        conflict: "Active manual block exists",
+      }),
+    },
+    "/suppressions/{id}": {
+      delete: operation(
+        "removeSuppression",
+        "suppressions:manage. Retire this block without deleting history.",
+        null,
+        { status: 204, parameters: id },
+      ),
+    },
+    "/domains/{id}/provision": {
+      post: operation(
+        "provisionDomain",
+        "domains:manage and domains:provision. Provision a missing provider identity after verification.",
+        "Verification",
+        { parameters: id, conflict },
+      ),
     },
     "/domains": {
       post: operation(

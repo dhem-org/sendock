@@ -43,6 +43,7 @@ export interface DomainStore {
     revision: number,
     status: DnsResult["status"],
     providerReady: boolean | null,
+    policy?: string,
   ): Promise<Domain>;
 }
 
@@ -64,6 +65,61 @@ export function domainService(store: DomainStore, requireAccess: RequireAccess, 
       throw new SendockError("forbidden");
     return store.change(grant.organizationId, current.domain.id, current.revision, state);
   }
+  async function verify(id: string, ctx: Context, provision = false) {
+    const { organizationId, permissions } = await admin(ctx);
+    const { domain, revision } = await lookup(organizationId, id);
+    const adapter = dns.providerDomains;
+    const requirements = dns.providerDns?.(domain.name) ?? [];
+    if (provision) {
+      if (!permissions.includes("domains:provision")) throw new SendockError("forbidden");
+      if (!adapter || domain.ownership !== "verified" || domain.state === "suspended")
+        throw new SendockError(
+          "state_conflict",
+          "Configure the provider and verify ownership before provisioning an unsuspended domain.",
+        );
+    }
+    if (!adapter && domain.providerReady !== null && !requirements.length)
+      throw new SendockError(
+        "state_conflict",
+        "Verify using a host configured with this domain's provider DNS requirements.",
+      );
+    // Do not disclose identity information or create resources for an unproven name.
+    const ownership = await checkDns(domain.challenge, dns);
+    const identity =
+      adapter && ownership.status === "match"
+        ? await adapter.inspect(domain.name, provision)
+        : undefined;
+    const provider = await Promise.all(
+      [...requirements, ...(identity?.records ?? [])].map((record) => checkDns(record, dns)),
+    );
+    for (const result of provider.slice(requirements.length)) {
+      const conflict = result.status === "match" && adapter?.conflict?.(result);
+      if (conflict) {
+        result.status = "incorrect";
+        result.message = conflict;
+      }
+    }
+    const recordsReady = provider.every((record) => record.status === "match");
+    const ready = adapter
+      ? !!identity?.ready && recordsReady
+      : provider.length
+        ? recordsReady
+        : null;
+    const updated = await store.verify(
+      organizationId,
+      domain.id,
+      revision,
+      ownership.status,
+      ready,
+      adapter?.policy,
+    );
+    return {
+      domain: updated,
+      ownership,
+      provider,
+      ...(identity ? { providerMessage: identity.message } : {}),
+    };
+  }
   return {
     async register(input: RegisterDomain, ctx: Context) {
       const { organizationId } = await admin(ctx);
@@ -77,7 +133,7 @@ export function domainService(store: DomainStore, requireAccess: RequireAccess, 
         organizationId,
         normalized,
         `sendock-verification=${randomBytes(32).toString("hex")}`,
-        dns.providerDns?.(normalized).length ? false : null,
+        dns.providerDomains || dns.providerDns?.(normalized).length ? false : null,
       );
     },
     async list(input: ListInput, ctx: Context) {
@@ -96,30 +152,7 @@ export function domainService(store: DomainStore, requireAccess: RequireAccess, 
     async delete(id: string, ctx: Context) {
       await change(id, "deleted", await admin(ctx));
     },
-    async verify(id: string, ctx: Context) {
-      const { organizationId } = await admin(ctx);
-      const { domain, revision } = await lookup(organizationId, id);
-      const requirements = dns.providerDns?.(domain.name) ?? [];
-      if (domain.providerReady !== null && !requirements.length)
-        throw new SendockError(
-          "state_conflict",
-          "Verify using a host configured with this domain's provider DNS requirements.",
-        );
-      // No transaction held over DNS. The revision prevents stale results overwriting a newer decision.
-      const [ownership, provider] = await Promise.all([
-        checkDns(domain.challenge, dns),
-        Promise.all(requirements.map((record) => checkDns(record, dns))),
-      ]);
-      const ready =
-        provider.length === 0 ? null : provider.every((result) => result.status === "match");
-      const updated = await store.verify(
-        organizationId,
-        domain.id,
-        revision,
-        ownership.status,
-        ready,
-      );
-      return { domain: updated, ownership, provider };
-    },
+    verify: (id: string, ctx: Context) => verify(id, ctx),
+    provision: (id: string, ctx: Context) => verify(id, ctx, true),
   };
 }

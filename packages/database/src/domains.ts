@@ -6,14 +6,16 @@ import { domains as d } from "./schema.js";
 
 export const activeDomain = (org: string, id: string) =>
   and(eq(d.organizationId, org), eq(d.id, id), isNull(d.deletedAt));
-export const eligible = (org: string, name: string) =>
+export const eligible = (org: string, name: string, policy?: string) =>
   and(
     eq(d.organizationId, org),
     eq(d.name, name),
     isNull(d.deletedAt),
     eq(d.state, "enabled"),
     isNotNull(d.verifiedAt),
-    sql`${d.providerReady} IS NOT FALSE`,
+    policy
+      ? and(eq(d.providerPolicy, policy), eq(d.providerReady, true))
+      : and(isNull(d.providerPolicy), sql`${d.providerReady} IS NOT FALSE`),
   );
 
 function view(row: typeof d.$inferSelect): Domain {
@@ -81,7 +83,7 @@ export function domainStore(db: NodePgDatabase): DomainStore {
         .returning();
       return changed(row);
     },
-    async verify(org, id, revision, status, providerReady) {
+    async verify(org, id, revision, status, providerReady, policy) {
       const lost = status === "incorrect" || status === "missing";
       try {
         const [row] = await db
@@ -89,10 +91,14 @@ export function domainStore(db: NodePgDatabase): DomainStore {
           .set({
             verifiedAt: lost ? null : status === "match" ? sql`now()` : d.verifiedAt,
             providerReady,
+            providerPolicy: policy ?? null,
             revision: next,
-            generation: lost || providerReady === false ? sql`${d.generation}+1` : d.generation,
+            generation:
+              lost || providerReady === false
+                ? sql`${d.generation}+1`
+                : sql`${d.generation}+ CASE WHEN ${d.providerPolicy} IS DISTINCT FROM ${policy ?? null} THEN 1 ELSE 0 END`,
           })
-          .where(version(org, id, revision))
+          .where(and(version(org, id, revision), policy ? undefined : isNull(d.providerPolicy)))
           .returning();
         return changed(row);
       } catch (error) {

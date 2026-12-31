@@ -10,8 +10,8 @@ export const logger: Logger = {
 };
 const port = z.coerce.number().int().min(1).max(65535);
 const database = z.object({ DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/, hostname: /.+/ }) });
-const worker = database.extend({
-  REDIS_URL: z.url({ protocol: /^rediss?$/, hostname: /.+/ }),
+const providerConfig = z.object({ SENDOCK_PROVIDER: z.enum(["smtp", "ses"]).default("smtp") });
+const smtp = z.object({
   SMTP_HOST: z.string().regex(/^[a-z0-9.-]+$/i),
   SMTP_PORT: port,
 });
@@ -29,34 +29,91 @@ function connect(connectionString: string) {
   return pool;
 }
 
-export function apiRuntime() {
-  const env = config(
-    database.extend({ PORT: port.default(3000), SENDOCK_HOST: z.ipv4().default("127.0.0.1") }),
+async function sesRuntime() {
+  if (config(providerConfig).SENDOCK_PROVIDER === "smtp") return null;
+  const {
+    AWS_REGION: region,
+    SES_CONFIGURATION_SET: configurationSet,
+    SES_MAIL_FROM_LABEL: mailFromLabel,
+  } = config(
+    z.object({
+      AWS_REGION: z.string(),
+      SES_CONFIGURATION_SET: z.string(),
+      SES_MAIL_FROM_LABEL: z.string().optional(),
+    }),
   );
-  const pool = connect(env.DATABASE_URL);
+  const { sesProvider } = await import("@sendock/provider-ses");
   return {
-    sendock: createSendock({ database: postgresDatabase(pool), logger }),
-    port: env.PORT,
-    host: env.SENDOCK_HOST,
-    close: () => pool.end(),
+    region,
+    configurationSet,
+    provider: sesProvider({ region, configurationSet, mailFromLabel }),
   };
 }
 
-export function workerRuntime() {
-  const env = config(worker);
+export async function apiRuntime() {
+  const env = config(
+    database.extend({ PORT: port.default(3000), SENDOCK_HOST: z.ipv4().default("127.0.0.1") }),
+  );
+  const ses = await sesRuntime();
+  const pool = connect(env.DATABASE_URL);
+  return {
+    sendock: createSendock({
+      database: postgresDatabase(pool),
+      logger,
+      ...(ses ? { providerDomains: ses.provider.domains } : {}),
+    }),
+    port: env.PORT,
+    host: env.SENDOCK_HOST,
+    close: () => {
+      ses?.provider.close();
+      return pool.end();
+    },
+  };
+}
+
+export async function workerRuntime() {
+  const env = config(
+    database.extend({ REDIS_URL: z.url({ protocol: /^rediss?$/, hostname: /.+/ }) }),
+  );
+  const ses = await sesRuntime();
+  function smtpDelivery() {
+    const { SMTP_HOST: host, SMTP_PORT: port } = config(smtp);
+    return smtpProvider({ host, port });
+  }
+  const provider = ses?.provider ?? smtpDelivery();
   const pool = connect(env.DATABASE_URL);
   const queue = bullQueue(env.REDIS_URL, logger);
-  const provider = smtpProvider({ host: env.SMTP_HOST, port: env.SMTP_PORT });
-  return {
-    sendock: createSendock({ database: postgresDatabase(pool), queue, provider, logger }),
-    async close() {
+  const sendock = createSendock({ database: postgresDatabase(pool), queue, provider, logger });
+  let feedback: { close(): Promise<void> } | undefined;
+  async function close() {
+    try {
+      await feedback?.close();
+    } finally {
+      ses?.provider.close();
       try {
         await queue.close();
       } finally {
         await pool.end();
       }
-    },
-  };
+    }
+  }
+  try {
+    if (ses) {
+      const { SES_TOPIC_ARN: topicArn, SES_QUEUE_URL: queueUrl } = config(
+        z.object({ SES_TOPIC_ARN: z.string(), SES_QUEUE_URL: z.string() }),
+      );
+      const { startFeedback } = await import("@sendock/provider-ses/feedback");
+      feedback = startFeedback(
+        { region: ses.region, configurationSet: ses.configurationSet, topicArn, queueUrl },
+        sendock.ingest,
+        sendock.report,
+      );
+    }
+    return { sendock, close };
+  } catch (error) {
+    await close();
+    throw error;
+  }
 }
 
 export async function databaseTask(task: (pool: Pool) => Promise<void>) {

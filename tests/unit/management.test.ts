@@ -22,6 +22,7 @@ const domain: Domain = {
 
 function fixture() {
   const database: Database = {
+    history: { add: vi.fn(), list: vi.fn(), remove: vi.fn(), events: vi.fn(), ingest: vi.fn() },
     findKey: vi.fn(),
     accept: vi.fn(),
     get: vi.fn(),
@@ -148,6 +149,7 @@ it("separates provider requirements from TXT ownership; compares whole record va
     3,
     "match",
     false,
+    undefined,
   );
 });
 it("checks current dashboard membership and a deny-only policy on delegation", async () => {

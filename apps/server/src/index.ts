@@ -2,7 +2,7 @@ import { expressAdapter } from "@sendock/express";
 import { apiRuntime, onShutdown } from "@sendock/runtime";
 import express from "express";
 
-const runtime = apiRuntime();
+const runtime = await apiRuntime();
 const app = express();
 app.disable("x-powered-by");
 app.get("/health", (_req, res) => res.sendStatus(200));

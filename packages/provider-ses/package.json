@@ -1,5 +1,21 @@
 {
   "name": "@sendock/provider-ses",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./feedback": {
+      "types": "./dist/feedback.d.ts",
+      "import": "./dist/feedback.js"
+    }
+  },
+  "dependencies": {
+    "@aws-sdk/client-sesv2": "3.1200.0",
+    "@aws-sdk/client-sqs": "3.1200.0",
+    "@sendock/core": "workspace:*",
+    "zod": "4.6.7"
+  }
 }

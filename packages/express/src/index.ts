@@ -17,7 +17,13 @@ function context(req: Request) {
   return { token: /^Bearer ([^\s,]+)$/i.exec(req.get("Authorization") ?? "")?.[1] ?? "" };
 }
 
-export function expressAdapter({ emails, domains, apiKeys, report }: Sendock): Router {
+export function expressAdapter({
+  emails,
+  domains,
+  apiKeys,
+  suppressions,
+  report,
+}: Sendock): Router {
   const router = Router();
   const body = json({ limit: "256kb", inflate: false });
   router.use((_req, res, next) => {
@@ -35,6 +41,22 @@ export function expressAdapter({ emails, domains, apiKeys, report }: Sendock): R
     res.json(await emails.get(req.params.id, context(req)));
   });
 
+  router.get("/emails/:id/events", async (req, res) => {
+    res.json(await emails.events(req.params.id, req.query as ListInput, context(req)));
+  });
+  router.get("/suppressions", async (req, res) => {
+    res.json(await suppressions.list(req.query as ListInput, context(req)));
+  });
+  router.post("/suppressions", body, async (req, res) => {
+    res.status(201).json(await suppressions.add(req.body, context(req)));
+  });
+  router.delete("/suppressions/:id", async (req, res) => {
+    await suppressions.remove(req.params.id, context(req));
+    res.sendStatus(204);
+  });
+  router.post("/domains/:id/provision", async (req, res) => {
+    res.json(await domains.provision(req.params.id, context(req)));
+  });
   router.post("/domains", body, async (req, res) => {
     res.status(201).json(await domains.register(req.body, context(req)));
   });

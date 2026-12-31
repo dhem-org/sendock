@@ -22,6 +22,20 @@ bun run bootstrap "$private/admin.key" "$ORG_ID"
 
 This requires a known organization that has **never** had a `keys:manage` credential, including revoked or expired ones. It is not a recovery backdoor. Protect the last administrator: provision and test a replacement before revocation. For local Compose, use the [source setup](embedding.md) database URL and `ORG_ID=00000000-0000-4000-8000-000000000001` for the seeded organization. The development key itself has no management rights.
 
+**Upgrading Milestone 3A:** stop all old API/worker processes, back up and run `bun run migrate` once. Migration 0002 preserves recipients, outbox, events and permissions; allow maintenance time for history backfill and indexes. No existing key gains new rights. If you need them, an operator can explicitly extend a reviewed unrestricted administrator using psql variables for the organization and key UUIDs (not bearer secrets). Omit permissions you don't need. Check that exactly the intended row is returned before committing.
+
+```sql
+BEGIN;
+UPDATE sendock.api_keys
+SET permissions = permissions || ARRAY['suppressions:manage','domains:provision']
+WHERE organization_id = :'org_id' AND id = :'key_id'
+  AND domain_id IS NULL AND revoked_at IS NULL AND expires_at IS NULL
+  AND permissions @> ARRAY['emails:send','emails:read','domains:manage','domains:suspend','keys:manage']
+  AND NOT permissions && ARRAY['suppressions:manage','domains:provision']
+RETURNING id, organization_id, permissions;
+-- Review, then COMMIT or ROLLBACK.
+```
+
 ## Use the API
 
 The same commands work with the [embedded example](embedding.md) at `http://127.0.0.1:3001/api/sendock/v1`. Use TLS outside loopback, disable shell tracing, redact Authorization and response bodies in proxies, and never put tokens in URLs. This curl helper reads the header over stdin; it doesn't put the secret in curl's arguments.
@@ -56,15 +70,17 @@ admin -X DELETE "$BASE/api-keys/$key_id"
 
 ## Permissions
 
-Every key belongs to one organization. Specify an explicit, nonempty `permissions` array; nothing is implied. The bootstrap administrator has all five permissions.
+Every key belongs to one organization. Specify an explicit, nonempty `permissions` array; nothing is implied. The bootstrap administrator has all seven permissions.
 
-| Permission        | Allows                                                                                                      |
-| ----------------- | ----------------------------------------------------------------------------------------------------------- |
-| `emails:send`     | Accept email. Optional `domainId` limits a **sending-only** key to one registration.                        |
-| `emails:read`     | Read email status across the organization.                                                                  |
-| `domains:manage`  | Register, inspect, verify, enable, disable and delete domains.                                              |
-| `domains:suspend` | With domain management, impose or lift suspensions and remove suspended domains.                            |
-| `keys:manage`     | List and inspect organization key metadata. Create, rename, rotate or revoke within the caller's authority. |
+| Permission            | Allows                                                                                                      |
+| --------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `emails:send`         | Accept email. Optional `domainId` limits a **sending-only** key to one registration.                        |
+| `emails:read`         | Read email status across the organization.                                                                  |
+| `domains:manage`      | Register, inspect, verify, enable, disable and delete domains.                                              |
+| `domains:suspend`     | With domain management, impose or lift suspensions and remove suspended domains.                            |
+| `domains:provision`   | With domain management, request creation of a missing provider identity for a proven registration.          |
+| `suppressions:manage` | Read suppression history, add manual blocks and remove individual active blocks within the organization.    |
+| `keys:manage`         | List and inspect organization key metadata. Create, rename, rotate or revoke within the caller's authority. |
 
 A key manager cannot delegate permissions it lacks or manage a more privileged credential, including by rotating it. Optional `expiresAt` must be a future ISO timestamp with a time zone. A time-limited issuer must set an expiration no later than its own. Domain-bound grants cannot administer keys or read organization-wide history. Human identity, membership and policy remain [host responsibilities](embedding.md); an authenticated user alone grants no access.
 

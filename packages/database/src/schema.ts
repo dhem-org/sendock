@@ -1,4 +1,9 @@
-import { type Domain, recipientStates } from "@sendock/contracts";
+import {
+  type Domain,
+  type Suppression,
+  type DeliveryReason,
+  recipientStates,
+} from "@sendock/contracts";
 import type { Permission } from "@sendock/core";
 import { boolean, bigint, integer, pgSchema, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
@@ -31,6 +36,7 @@ export const domains = s.table("domains", {
   state: text().$type<Domain["state"]>().default("enabled").notNull(),
   createdAt: time("created_at").defaultNow().notNull(),
   deletedAt: time("deleted_at"),
+  providerPolicy: text("provider_policy"),
   providerReady: boolean("provider_ready"),
   revision: integer().default(0).notNull(),
   generation: integer().default(0).notNull(),
@@ -60,6 +66,10 @@ export const recipients = s.table("recipients", {
   position: integer().notNull(),
   address: text().notNull(),
   status: status().default("accepted").notNull(),
+  correlationId: uuid("correlation_id"),
+  messageId: text("message_id"),
+  updatedAt: time("updated_at").defaultNow().notNull(),
+  reason: text().$type<DeliveryReason>(),
   attempts: integer().default(0).notNull(),
 });
 export const events = s.table("events", {
@@ -68,6 +78,22 @@ export const events = s.table("events", {
   recipientId: recipientId(),
   status: status().notNull(),
   attempt: integer().notNull(),
+  messageId: text("message_id"),
+  publicId: uuid("public_id").defaultRandom().notNull(),
+  providerEventId: text("provider_event_id"),
+  reason: text().$type<DeliveryReason>(),
+  occurredAt: time("occurred_at"),
+});
+export const suppressions = s.table("suppressions", {
+  id: uuid().defaultRandom().primaryKey(),
+  organizationId: org(),
+  address: text().notNull(),
+  reason: text().$type<Suppression["reason"]>().notNull(),
+  recipientId: uuid("recipient_id"),
+  createdAt: time("created_at").defaultNow().notNull(),
+  createdByKeyId: uuid("created_by_key_id"),
+  removedAt: time("removed_at"),
+  removedByKeyId: uuid("removed_by_key_id"),
 });
 export const outbox = s.table("outbox", {
   recipientId: recipientId().primaryKey(),

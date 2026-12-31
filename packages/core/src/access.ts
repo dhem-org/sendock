@@ -22,6 +22,7 @@ export type Credential = ReturnType<typeof generateCredential>["stored"];
 export type Context = { token: string };
 export type Grant = {
   organizationId: string;
+  keyId?: string;
   permissions: Permission[];
   domainId?: string | null;
   expiresAt?: string | null;
