@@ -73,8 +73,18 @@ export async function databaseTask(task: (pool: Pool) => Promise<void>) {
 }
 
 export function developmentKey() {
-  const env = config(database.extend({ SENDOCK_DEV_KEY: z.string().regex(/^[a-f0-9]{64}$/) }));
-  if (new URL(env.DATABASE_URL).pathname !== "/sendock_dev")
+  const env = config(
+    database.extend({
+      NODE_ENV: z.literal("development"),
+      SENDOCK_DEV_KEY: z.string().regex(/^[a-f0-9]{64}$/),
+    }),
+  );
+  const url = new URL(env.DATABASE_URL);
+  if (
+    url.pathname !== "/sendock_dev" ||
+    url.search ||
+    !["127.0.0.1", "localhost", "[::1]", "postgres"].includes(url.hostname)
+  )
     throw new Error("Development database required");
   return digest(env.SENDOCK_DEV_KEY);
 }

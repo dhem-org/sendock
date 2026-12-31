@@ -5,6 +5,8 @@ await databaseTask(async (pool) => {
   const org = "00000000-0000-4000-8000-000000000001";
   try {
     await client.query("BEGIN");
+    const local = await client.query("SELECT 1 WHERE current_database()='sendock_dev'");
+    if (!local.rowCount) throw new Error("Development database required");
     await client.query(
       "INSERT INTO sendock.organizations (id,name) VALUES ($1,'Local') ON CONFLICT DO NOTHING",
       [org],

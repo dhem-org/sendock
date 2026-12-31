@@ -23,6 +23,7 @@
     "watch:worker": "node --watch apps/worker/dist/index.js",
     "embedded": "bun run build && node examples/embedded/dist/index.js",
     "migrate": "bun run build && node apps/runtime/dist/migrate.js",
+    "bootstrap": "bun run build && node apps/runtime/dist/bootstrap.js",
     "seed:dev": "bun run build && node apps/runtime/dist/seed.js",
     "openapi": "bun run build && node packages/contracts/dist/generate.js"
   },

@@ -6,6 +6,15 @@ function fixture() {
   const organizationId = crypto.randomUUID();
   const id = crypto.randomUUID();
   const database: Database = {
+    domains: { register: vi.fn(), list: vi.fn(), get: vi.fn(), change: vi.fn(), verify: vi.fn() },
+    keys: {
+      create: vi.fn(),
+      list: vi.fn(),
+      get: vi.fn(),
+      rename: vi.fn(),
+      rotate: vi.fn(),
+      revoke: vi.fn(),
+    },
     async findKey() {
       return null;
     },
@@ -46,7 +55,12 @@ it("authenticates by digest by default and accepts host auth without exposing it
     metrics: { increment },
   });
   expect(await sendock.emails.send(input, { token })).toEqual({ id });
-  expect(accept).toHaveBeenCalledWith(organizationId, { ...input, to: [input.to] }, undefined);
+  expect(accept).toHaveBeenCalledWith(
+    organizationId,
+    { ...input, to: [input.to] },
+    undefined,
+    undefined,
+  );
   accept.mockResolvedValueOnce({ id, replayed: true });
   await sendock.emails.send(input, { token, key: "repeat" });
   expect(increment).toHaveBeenCalledTimes(1);

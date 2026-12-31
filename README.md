@@ -2,11 +2,11 @@
 
 Run a transactional email API on its own or mount it inside Express 5. Both use the same Node.js core, PostgreSQL outbox, BullMQ worker and SMTP provider. No Dhem account or external delivery service is needed.
 
-**Development preview.** The local stack captures mail in Mailpit. It does not verify DNS ownership, process bounces or prove inbox delivery. Don't expose this stack publicly or use real recipient data. Packages are private workspaces, not published releases.
+**Development preview.** The local stack captures mail in Mailpit. Sendock can verify DNS ownership and manage scoped credentials. It does not configure production signing, process bounces or prove inbox delivery. Don't expose this stack publicly or use real recipient data. Packages are private workspaces, not published releases.
 
 ## Send a message with Docker Compose
 
-From the repository root with Docker Compose v2 + Buildx, OpenSSL and curl:
+From the repository root with Docker Compose v2 or newer, OpenSSL and curl:
 
 ```sh
 export SENDOCK_DEV_KEY="$(openssl rand -hex 32)"
@@ -35,6 +35,16 @@ curl -fsS -H "Authorization: Bearer $SENDOCK_DEV_KEY" "http://127.0.0.1:3000/v1/
 ```
 
 Repeat the same request and key to get the original ID without sending again. Use a new key for a new message. `submitted` means the configured SMTP server accepted the message, not that it reached an inbox.
+
+## Manage domains and credentials
+
+For a standalone installation, [bootstrap the first administrator](docs/api-keys.md) from a trusted shell after migrating PostgreSQL. No provisioning route is exposed. The development key above is limited to sending and reading.
+
+1. [Register your exact sender domain](docs/domains.md), publish the returned TXT challenge and verify it. No SPF or DMARC changes are needed for proof of ownership.
+2. [Issue a sending-only API key](docs/api-keys.md#use-the-api) bound to that registration. Save its token at creation.
+3. Use the same email API. A disabled, suspended or deleted domain blocks new sends and invalidates queued work, but history remains available.
+
+Upgrading an existing installation? Stop the old processes, back up PostgreSQL and follow the [migration and first-admin instructions](docs/api-keys.md#first-administrator). Existing keys aren't promoted.
 
 ## Embed the same API
 

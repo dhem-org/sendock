@@ -6,6 +6,8 @@
 
 - [Quickstarts](../README.md): standalone Docker Compose and embedded Express
 - [Embedding](embedding.md): composition, local processes and ownership
+- [Domains](domains.md): registration, TXT challenges, ownership vs provider readiness, suspension
+- [API keys](api-keys.md): operator bootstrap, upgrade path, least privilege, rotation and pagination
 - [Delivery](delivery.md): HTTP rules, failure handling and reconciliation
 - [OpenAPI 3.1](openapi.json): generated from packages/contracts
 - [Agent instructions](../AGENTS.md): repository checks and change boundaries

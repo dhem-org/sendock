@@ -1,7 +1,11 @@
 import { z } from "zod";
+export * from "./management.js";
 
 const address = z
-  .email()
+  .email({
+    pattern:
+      /^(?:[A-Za-z0-9_'+-]+\.)*[A-Za-z0-9_'+-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+(?:[A-Za-z]{2,63}|[Xx][Nn]--[A-Za-z0-9-]{1,58}[A-Za-z0-9])$/,
+  })
   .max(254)
   .refine((value) => value.indexOf("@") <= 64);
 const validText = (value: string) => !value.includes("\0") && value.isWellFormed();
@@ -60,10 +64,14 @@ export const errorCode = z.enum([
   "forbidden",
   "not_found",
   "idempotency_conflict",
+  "domain_conflict",
+  "state_conflict",
   "payload_too_large",
   "internal_error",
 ]);
-export const apiError = z.object({ error: z.object({ code: errorCode }) });
+export const apiError = z.object({
+  error: z.object({ code: errorCode, message: z.string().optional() }),
+});
 
 export type SendEmail = z.infer<typeof sendEmail>;
 export type Email = z.infer<typeof email>;
