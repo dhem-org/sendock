@@ -1,0 +1,5 @@
+{
+  "name": "@sendock/storage",
+  "private": true,
+  "type": "module"
+}

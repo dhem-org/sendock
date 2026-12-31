@@ -1,0 +1,80 @@
+{
+  "lockfileVersion": 2,
+  "configVersion": 1,
+  "workspaces": {
+    "": {
+      "name": "sendock-workspace",
+    },
+    "apps/dashboard": {
+      "name": "@sendock/dashboard",
+    },
+    "apps/docs": {
+      "name": "@sendock/docs",
+    },
+    "apps/server": {
+      "name": "@sendock/server",
+    },
+    "apps/worker": {
+      "name": "@sendock/worker-app",
+    },
+    "packages/contracts": {
+      "name": "@sendock/contracts",
+    },
+    "packages/core": {
+      "name": "@sendock/core",
+    },
+    "packages/database": {
+      "name": "@sendock/database",
+    },
+    "packages/express": {
+      "name": "@sendock/express",
+    },
+    "packages/provider-ses": {
+      "name": "@sendock/provider-ses",
+    },
+    "packages/provider-smtp": {
+      "name": "@sendock/provider-smtp",
+    },
+    "packages/queue": {
+      "name": "@sendock/queue",
+    },
+    "packages/storage": {
+      "name": "@sendock/storage",
+    },
+    "packages/worker": {
+      "name": "@sendock/worker",
+    },
+    "sdk/node": {
+      "name": "sendock",
+    },
+  },
+  "packages": {
+    "@sendock/contracts": ["@sendock/contracts@workspace:packages/contracts"],
+
+    "@sendock/core": ["@sendock/core@workspace:packages/core"],
+
+    "@sendock/dashboard": ["@sendock/dashboard@workspace:apps/dashboard"],
+
+    "@sendock/database": ["@sendock/database@workspace:packages/database"],
+
+    "@sendock/docs": ["@sendock/docs@workspace:apps/docs"],
+
+    "@sendock/express": ["@sendock/express@workspace:packages/express"],
+
+    "@sendock/provider-ses": ["@sendock/provider-ses@workspace:packages/provider-ses"],
+
+    "@sendock/provider-smtp": ["@sendock/provider-smtp@workspace:packages/provider-smtp"],
+
+    "@sendock/queue": ["@sendock/queue@workspace:packages/queue"],
+
+    "@sendock/server": ["@sendock/server@workspace:apps/server"],
+
+    "@sendock/storage": ["@sendock/storage@workspace:packages/storage"],
+
+    "@sendock/worker": ["@sendock/worker@workspace:packages/worker"],
+
+    "@sendock/worker-app": ["@sendock/worker-app@workspace:apps/worker"],
+
+    "sendock": ["sendock@workspace:sdk/node"],
+  }
+}

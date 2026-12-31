@@ -1,0 +1,5 @@
+{
+  "name": "@sendock/provider-smtp",
+  "private": true,
+  "type": "module"
+}

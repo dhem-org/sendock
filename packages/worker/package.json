@@ -1,0 +1,5 @@
+{
+  "name": "@sendock/worker",
+  "private": true,
+  "type": "module"
+}

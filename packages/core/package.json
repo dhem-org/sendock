@@ -1,0 +1,5 @@
+{
+  "name": "@sendock/core",
+  "private": true,
+  "type": "module"
+}

@@ -1,0 +1,5 @@
+{
+  "name": "@sendock/dashboard",
+  "private": true,
+  "type": "module"
+}

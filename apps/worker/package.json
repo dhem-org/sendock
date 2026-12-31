@@ -1,0 +1,5 @@
+{
+  "name": "@sendock/worker-app",
+  "private": true,
+  "type": "module"
+}

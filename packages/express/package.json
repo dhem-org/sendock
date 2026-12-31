@@ -1,0 +1,5 @@
+{
+  "name": "@sendock/express",
+  "private": true,
+  "type": "module"
+}

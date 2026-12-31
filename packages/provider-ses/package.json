@@ -1,0 +1,5 @@
+{
+  "name": "@sendock/provider-ses",
+  "private": true,
+  "type": "module"
+}

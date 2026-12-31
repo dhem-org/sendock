@@ -1,0 +1,14 @@
+# Local project plans and notes
+/.ignore/
+
+# Local configuration
+.env
+.env.*
+!.env.example
+
+# Dependencies and generated output
+node_modules/
+dist/
+.next/
+coverage/
+*.tsbuildinfo
