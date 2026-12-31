@@ -46,6 +46,7 @@ services:
       postgres: { condition: service_healthy }
     environment:
       <<: *db
+      NODE_ENV: development
       SENDOCK_DEV_KEY: ${SENDOCK_DEV_KEY:?Export a random 32-byte hex key}
     command: ["sh", "-c", "node apps/runtime/dist/migrate.js && node apps/runtime/dist/seed.js"]
   server:

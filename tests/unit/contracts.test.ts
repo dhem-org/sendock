@@ -6,7 +6,13 @@ it("accepts plain text, HTML or both", () => {
   for (const parts of [{ text: "hi" }, { html: "<p>hi</p>" }, { text: "hi", html: "<p>hi</p>" }])
     expect(sendEmail.safeParse({ ...valid, ...parts }).success).toBe(true);
 });
+it("accepts IDNA ASCII addresses without permitting invalid host labels", () => {
+  expect(
+    sendEmail.safeParse({ ...valid, from: "a@xn--e1afmkfd.xn--p1ai", text: "text" }).success,
+  ).toBe(true);
+});
 it.each([
+  { from: "a@host-.test" },
   { text: undefined },
   { text: "" },
   { text: "\0" },

@@ -40,6 +40,7 @@ export async function start() {
     const embedded = `http://127.0.0.1:${port}/api/sendock/v1/emails`;
     const pool = new Pool({ connectionString });
     return {
+      connectionString,
       api,
       embedded,
       mailpit,

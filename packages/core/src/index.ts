@@ -1,24 +1,30 @@
-import { createHash } from "node:crypto";
+import { access, digest, SendockError, type Authenticate, type Authorize } from "./access.js";
+import { domainService, type DomainStore } from "./domains.js";
+import { keyService, type KeyStore } from "./keys.js";
+import type { DnsOptions } from "./dns.js";
+export {
+  SendockError,
+  digest,
+  dashboardAuth,
+  generateCredential,
+  type Authenticate,
+  type Authorize,
+  type Grant,
+  type Credential,
+  type Context,
+} from "./access.js";
+export type { Permission } from "@sendock/contracts";
+export type { DnsOptions, DnsResolver, RecordRequirement } from "./dns.js";
+export type { DomainStore } from "./domains.js";
+export type { KeyStore } from "./keys.js";
 import {
   emailId,
   idempotencyKey,
   sendEmail,
   type Email,
-  type ErrorCode,
   type SendEmail,
   type RecipientStatus,
 } from "@sendock/contracts";
-
-export class SendockError extends Error {
-  constructor(readonly code: ErrorCode) {
-    super(code);
-  }
-}
-
-export type Permission = "emails:send" | "emails:read";
-export type Authenticate = (
-  token: string,
-) => Promise<{ organizationId: string; permissions: Permission[] } | null>;
 
 export type Message = { from: string; to: string[]; subject: string; text?: string; html?: string };
 export type Delivery = Omit<Message, "to"> & { to: string; recipientId: string; attempt: number };
@@ -34,11 +40,14 @@ export interface Queue {
   ): { close(): Promise<void> };
 }
 export interface Database {
+  domains: DomainStore;
+  keys: KeyStore;
   findKey: Authenticate; // Receives only a SHA-256 digest.
   accept(
     organizationId: string,
     message: Message,
     idempotency?: { key: string; hash: string },
+    domainId?: string,
   ): Promise<{ id: string; replayed: boolean }>;
   get(organizationId: string, id: string): Promise<Email | null>;
   reserveBatch(): Promise<string[]>;
@@ -53,25 +62,17 @@ export interface Logger {
 export interface Metrics {
   increment(event: "accepted" | Outcome): void;
 }
-export function digest(value: string) {
-  return createHash("sha256").update(value).digest("hex");
-}
-
-type Options = {
+type Options = DnsOptions & {
   database: Database;
   auth?: Authenticate;
+  authorize?: Authorize;
   logger?: Logger;
   metrics?: Metrics;
 } & ({ queue: Queue; provider: Provider } | { queue?: never; provider?: never });
 
-export function createSendock({ database, auth, logger, metrics, queue, provider }: Options) {
-  async function authorize(token: string, permission: Permission) {
-    if (!token) throw new SendockError("unauthorized");
-    const identity = await (auth ? auth(token) : database.findKey(digest(token)));
-    if (!identity) throw new SendockError("unauthorized");
-    if (!identity.permissions.includes(permission)) throw new SendockError("forbidden");
-    return identity.organizationId;
-  }
+export function createSendock(options: Options) {
+  const { database, auth, logger, metrics, queue, provider } = options;
+  const authorize = access(auth ?? ((token) => database.findKey(digest(token))), options.authorize);
   function report(event: Parameters<Logger["error"]>[0]) {
     try {
       logger?.error(event);
@@ -88,12 +89,17 @@ export function createSendock({ database, auth, logger, metrics, queue, provider
   }
   return {
     report,
+    domains: domainService(database.domains, authorize, options),
+    apiKeys: keyService(database.keys, authorize),
     emails: {
       async send(input: SendEmail, { token, key }: { token: string; key?: string | undefined }) {
-        const org = await authorize(token, "emails:send");
+        const { organizationId: org, domainId } = await authorize({ token }, "emails:send");
         const parsed = sendEmail.safeParse(input);
         if (!parsed.success || (key !== undefined && !idempotencyKey.safeParse(key).success))
-          throw new SendockError("invalid_request");
+          throw new SendockError(
+            "invalid_request",
+            "Check sender, recipients, subject, body and Idempotency-Key.",
+          );
         const { from, to, subject, html } = parsed.data;
         const message: Message = { from, to: Array.isArray(to) ? to : [to], subject };
         if ("text" in parsed.data) message.text = parsed.data.text;
@@ -102,12 +108,13 @@ export function createSendock({ database, auth, logger, metrics, queue, provider
           org,
           message,
           key ? { key, hash: digest(JSON.stringify(message)) } : undefined,
+          domainId ?? undefined,
         );
         if (!accepted.replayed) count("accepted");
         return { id: accepted.id };
       },
       async get(id: string, { token }: { token: string }) {
-        const org = await authorize(token, "emails:read");
+        const { organizationId: org } = await authorize({ token }, "emails:read");
         if (!emailId.safeParse(id).success) throw new SendockError("invalid_request");
         const result = await database.get(org, id);
         if (!result) throw new SendockError("not_found");

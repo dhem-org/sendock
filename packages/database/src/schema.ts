@@ -1,6 +1,6 @@
-import { recipientStates } from "@sendock/contracts";
+import { type Domain, recipientStates } from "@sendock/contracts";
 import type { Permission } from "@sendock/core";
-import { bigint, integer, pgSchema, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, bigint, integer, pgSchema, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 const s = pgSchema("sendock");
 const time = (name: string) => timestamp(name, { withTimezone: true });
@@ -16,15 +16,32 @@ export const keys = s.table("api_keys", {
   organizationId: org(),
   permissions: text().array().$type<Permission[]>().notNull(),
   revokedAt: time("revoked_at"),
+  id: uuid().defaultRandom().notNull(),
+  name: text().notNull().default("Legacy key"),
+  prefix: text(),
+  createdAt: time("created_at").defaultNow().notNull(),
+  expiresAt: time("expires_at"),
+  lastUsedAt: time("last_used_at"),
+  domainId: uuid("domain_id"),
 });
 export const domains = s.table("domains", {
-  name: text().primaryKey(),
+  id: uuid().defaultRandom().primaryKey(),
+  name: text().notNull(),
+  challenge: text().notNull(),
+  state: text().$type<Domain["state"]>().default("enabled").notNull(),
+  createdAt: time("created_at").defaultNow().notNull(),
+  deletedAt: time("deleted_at"),
+  providerReady: boolean("provider_ready"),
+  revision: integer().default(0).notNull(),
+  generation: integer().default(0).notNull(),
   organizationId: org(),
   verifiedAt: time("verified_at"),
 });
 export const emails = s.table("emails", {
   id: uuid().defaultRandom().primaryKey(),
   organizationId: org(),
+  domainId: uuid("domain_id"),
+  domainGeneration: integer("domain_generation").default(0).notNull(),
   from: text("sender").notNull(),
   subject: text().notNull(),
   text: text("body_text"),
