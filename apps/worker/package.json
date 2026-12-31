@@ -1,5 +1,9 @@
 {
   "name": "@sendock/worker-app",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "@sendock/runtime": "workspace:*",
+    "@sendock/worker": "workspace:*"
+  }
 }

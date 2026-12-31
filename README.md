@@ -1,31 +1,71 @@
 # Sendock
 
-Open-source transactional email for developers, designed to run as a standalone service or inside an existing Node.js server.
+Run a transactional email API on its own or mount it inside Express 5. Both use the same Node.js core, PostgreSQL outbox, BullMQ worker and SMTP provider. No Dhem account or external delivery service is needed.
 
-**Status:** Workspace scaffold only. There is no runnable server or published SDK yet.
+**Development preview.** The local stack captures mail in Mailpit. It does not verify DNS ownership, process bounces or prove inbox delivery. Don't expose this stack publicly or use real recipient data. Packages are private workspaces, not published releases.
 
-## Getting started
+## Send a message with Docker Compose
 
-Install [Bun](https://bun.sh/) and run these commands from the repository root:
+From the repository root with Docker Compose v2 + Buildx, OpenSSL and curl:
+
+```sh
+export SENDOCK_DEV_KEY="$(openssl rand -hex 32)"
+docker compose up --build --wait
+```
+
+Compose runs the explicit migration and development seed before starting the API and worker. Keep the key in this shell. The fixture permits senders at exactly `sendock.test`.
+
+```sh
+send_example() {
+  curl -fsS "$1/emails" \
+    -H "Authorization: Bearer $SENDOCK_DEV_KEY" \
+    -H "Idempotency-Key: $2" \
+    -H 'Content-Type: application/json' \
+    -d '{"from":"hello@sendock.test","to":"reader@example.test","subject":"First receipt","text":"Captured locally."}'
+}
+send_example http://127.0.0.1:3000/v1 standalone-1
+```
+
+HTTP `202` returns `{"id":"…"}` after PostgreSQL commits. Open [Mailpit](http://127.0.0.1:8025) or read the status with the returned ID:
+
+```sh
+printf 'Email ID: '
+read -r id
+curl -fsS -H "Authorization: Bearer $SENDOCK_DEV_KEY" "http://127.0.0.1:3000/v1/emails/$id"
+```
+
+Repeat the same request and key to get the original ID without sending again. Use a new key for a new message. `submitted` means the configured SMTP server accepted the message, not that it reached an inbox.
+
+## Embed the same API
+
+Leave Compose running. In a second terminal, use Node.js 24 and Bun 1.4.5:
 
 ```sh
 bun install --frozen-lockfile
-bun pm ls --all
+export DATABASE_URL=postgres://sendock:local-only@127.0.0.1:55432/sendock_dev
+bun run embedded
 ```
 
-## Repository layout
+In the original shell:
 
-| Path | Purpose |
-| --- | --- |
-| `apps/server`, `apps/worker` | Standalone processes |
-| `apps/dashboard`, `apps/docs` | Dashboard and documentation site |
-| `packages/core`, `packages/contracts` | Embeddable email logic and shared API schemas |
-| `packages/database`, `packages/queue`, `packages/storage` | Persistence, job queues and attachment storage |
-| `packages/express`, `packages/worker` | Express adapter and reusable worker |
-| `packages/provider-ses`, `packages/provider-smtp` | Delivery providers |
-| `sdk/node` | TypeScript client |
-| `examples/`, `docker/` | Integration examples and container setup |
+```sh
+send_example http://127.0.0.1:3001/api/sendock/v1 embedded-1
+```
 
-The first implementation milestone is to send a test email through both the standalone service and an embedded Express app using the same core.
+The [Express example](examples/embedded/src/index.ts) owns its pool. It needs neither Redis nor SMTP credentials: the existing worker picks up its committed outbox rows.
 
-Planned licensing: AGPL-3.0 for the platform and MIT for the SDK.
+```ts
+const sendock = createSendock({ database: postgresDatabase(pool) });
+app.use("/api/sendock/v1", expressAdapter(sendock));
+```
+
+Stop the example with Ctrl-C and the stack with `docker compose down`. The PostgreSQL volume persists, including keys and idempotency records. Seeding a new key adds access; it does not revoke prior keys. Mailpit is ephemeral.
+
+## Development and reference
+
+- [Local development and embedding](docs/embedding.md) — run from source, configure adapters and shut down safely.
+- [API and delivery behavior](docs/delivery.md) — validation, tenant boundaries, retries and reconciliation.
+- [Generated OpenAPI 3.1](docs/openapi.json) · [Agent index](docs/llms.txt) · [Contributor instructions](AGENTS.md)
+- `bun run test` runs unit tests; `bun run test:integration` builds an isolated Compose stack and exercises both HTTP hosts through Mailpit.
+
+Planned licensing: AGPL-3.0 for the platform and MIT for the SDK. The dashboard, documentation site, SES, storage and SDK workspaces are placeholders.

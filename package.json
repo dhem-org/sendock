@@ -1,10 +1,44 @@
 {
   "name": "sendock-workspace",
   "private": true,
+  "type": "module",
   "packageManager": "bun@1.4.5",
   "workspaces": [
     "apps/*",
     "packages/*",
-    "sdk/*"
-  ]
+    "sdk/*",
+    "examples/*"
+  ],
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc -b && tsc --noEmit -p tests",
+    "lint": "biome lint .",
+    "format": "biome format --write .",
+    "format:check": "biome format .",
+    "test": "bun run build && vitest run tests/unit",
+    "test:integration": "bun run build && vitest run tests/integration",
+    "dev": "bun run build && bun run --parallel watch:ts watch:api watch:worker",
+    "watch:ts": "tsc -b --watch --preserveWatchOutput",
+    "watch:api": "node --watch apps/server/dist/index.js",
+    "watch:worker": "node --watch apps/worker/dist/index.js",
+    "embedded": "bun run build && node examples/embedded/dist/index.js",
+    "migrate": "bun run build && node apps/runtime/dist/migrate.js",
+    "seed:dev": "bun run build && node apps/runtime/dist/seed.js",
+    "openapi": "bun run build && node packages/contracts/dist/generate.js"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.12",
+    "@sendock/contracts": "workspace:*",
+    "@sendock/core": "workspace:*",
+    "@sendock/database": "workspace:*",
+    "@sendock/express": "workspace:*",
+    "@sendock/provider-smtp": "workspace:*",
+    "@sendock/queue": "workspace:*",
+    "@sendock/worker": "workspace:*",
+    "@types/node": "24.19.5",
+    "@types/pg": "8.23.1",
+    "pg": "8.23.1",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  }
 }

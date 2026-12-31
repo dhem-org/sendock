@@ -1,5 +1,13 @@
 {
   "name": "@sendock/server",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "@sendock/runtime": "workspace:*",
+    "@sendock/express": "workspace:*",
+    "express": "5.3.0"
+  },
+  "devDependencies": {
+    "@types/express": "5.0.6"
+  }
 }

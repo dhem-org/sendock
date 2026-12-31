@@ -1,5 +1,14 @@
 {
   "name": "@sendock/worker",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@sendock/core": "workspace:*"
+  }
 }

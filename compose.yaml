@@ -1,0 +1,86 @@
+# Disposable local development only. All published ports are loopback-only.
+x-app: &app
+  init: true
+  image: ${COMPOSE_PROJECT_NAME}-app
+  environment: &db
+    DATABASE_URL: postgres://sendock:local-only@postgres:5432/sendock_dev
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    command: postgres -c log_parameter_max_length_on_error=0 -c log_min_error_statement=panic -c log_error_verbosity=terse
+    environment:
+      POSTGRES_USER: sendock
+      POSTGRES_PASSWORD: local-only
+      POSTGRES_DB: sendock_dev
+    ports: ["127.0.0.1:${PG_HOST_PORT:-55432}:5432"]
+    volumes: ["database:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "sendock", "-d", "sendock_dev", "-h", "127.0.0.1"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  redis:
+    image: redis:7-alpine
+    command: redis-server --maxmemory-policy noeviction
+    ports: ["127.0.0.1:${REDIS_HOST_PORT:-56379}:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    ports: ["127.0.0.1:${SMTP_HOST_PORT:-1025}:1025", "127.0.0.1:${MAILPIT_HOST_PORT:-8025}:8025"]
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  setup:
+    <<: *app
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      <<: *db
+      SENDOCK_DEV_KEY: ${SENDOCK_DEV_KEY:?Export a random 32-byte hex key}
+    command: ["sh", "-c", "node apps/runtime/dist/migrate.js && node apps/runtime/dist/seed.js"]
+  server:
+    <<: *app
+    environment:
+      <<: *db
+      SENDOCK_HOST: 0.0.0.0
+    pull_policy: never
+    depends_on:
+      setup: { condition: service_completed_successfully }
+    ports: ["127.0.0.1:${API_HOST_PORT:-3000}:3000"]
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1))",
+        ]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  worker:
+    <<: *app
+    pull_policy: never
+    command: ["node", "apps/worker/dist/index.js"]
+    environment:
+      <<: *db
+      REDIS_URL: redis://redis:6379
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+    stop_grace_period: 60s
+    depends_on:
+      setup: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      mailpit: { condition: service_healthy }
+volumes:
+  database:
