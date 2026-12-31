@@ -1,0 +1,11 @@
+# Sendock
+
+> Transactional email for Node.js and Express 5. Development preview; local delivery is captured by Mailpit.
+
+## Start here
+
+- [Quickstarts](../README.md): standalone Docker Compose and embedded Express
+- [Embedding](embedding.md): composition, local processes and ownership
+- [Delivery](delivery.md): HTTP rules, failure handling and reconciliation
+- [OpenAPI 3.1](openapi.json): generated from packages/contracts
+- [Agent instructions](../AGENTS.md): repository checks and change boundaries

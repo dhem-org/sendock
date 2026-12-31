@@ -1,0 +1,11 @@
+**
+!package.json
+!bun.lock
+!tsconfig*.json
+!apps
+!packages
+!examples
+!sdk
+**/dist
+**/node_modules
+**/.env*
