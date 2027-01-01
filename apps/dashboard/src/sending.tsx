@@ -34,11 +34,12 @@ import { type ReactNode, useId, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
+import { EmailHistory } from "./email-history";
+import { Status, when } from "./sending-ui";
 import { Dialog, Empty, ErrorState, Loading, Page, Panel } from "./ui";
 import { useWorkspace } from "./workspace";
-import { Status, when } from "./sending-ui";
-import { EmailHistory } from "./email-history";
 import "./sending.css";
+import { Activity, Volume } from "./volume";
 
 type Workspace = ReturnType<typeof useWorkspace>;
 type Verification = z.infer<typeof verification>;
@@ -1598,12 +1599,9 @@ function OverviewPage() {
                 })}
               </ol>
             </section>
-          ) : (
-            <Empty
-              title="Setup checklist hidden"
-              description="You can bring it back any time. Your sending configuration and test email are unchanged."
-            />
-          )}
+          ) : allowed(org, "usage:read") ? (
+            <Volume />
+          ) : null}
         </div>
         <aside className="stack sending-sidebar">
           <ProviderCard provider={provider} />
@@ -1633,6 +1631,8 @@ function OverviewPage() {
           )}
         </aside>
       </div>
+      {!org.dismissed && allowed(org, "usage:read") && <Volume />}
+      {canRead && <Activity />}
       {secret && <Secret credential={secret} close={() => setSecret(undefined)} />}
     </Page>
   );

@@ -1,11 +1,11 @@
-import { SendockError, type WebhookStore } from "@sendock/core";
+import { randomUUID } from "node:crypto";
 import type { Webhook, WebhookDelivery } from "@sendock/contracts";
+import { SendockError, type WebhookStore } from "@sendock/core";
 import { and, count, eq, gt, isNull, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
-import { webhooks as w, deliveries as d, attempts as a } from "./schema.js";
+import { attempts as a, deliveries as d, webhooks as w } from "./schema.js";
 import { sendingState } from "./usage.js";
 import { webhookOutbox } from "./webhook-outbox.js";
-import { randomUUID } from "node:crypto";
 
 const active = (org: string, id: string) =>
   and(eq(w.id, id), eq(w.organizationId, org), isNull(w.deletedAt));
@@ -157,6 +157,14 @@ export function webhookStore(db: NodePgDatabase): WebhookStore {
           .orderBy(d.id)
           .limit(limit + 1)
       ).map(view);
+    },
+    async payload(org, id) {
+      const [row] = await db
+        .select({ payload: d.payload })
+        .from(d)
+        .innerJoin(w, eq(d.endpointId, w.id))
+        .where(owned(org, id));
+      return row?.payload ?? null;
     },
     async delivery(org, id) {
       const [row] = await db

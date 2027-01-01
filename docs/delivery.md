@@ -59,6 +59,8 @@ The bearer grant `suppressions:manage` permits list, manual addition and removal
 ```sh
 block=$(admin -H 'Content-Type: application/json' -d '{"address":"reader@example.test"}' "$BASE/suppressions")
 admin "$BASE/suppressions?limit=20"
+# Optional exact address and reason (manual, hard_bounce or complaint), including removed entries
+admin -G --data-urlencode 'address=reader@example.test' --data-urlencode 'reason=manual' "$BASE/suppressions"
 # Only after investigating and confirming permission to resume:
 admin -X DELETE "$BASE/suppressions/$(printf '%s' "$block" | jq -er .id)"
 ```

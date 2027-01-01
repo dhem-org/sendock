@@ -5,10 +5,10 @@ import { mkdir, mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import {
-  emailPage,
   dashboardSession,
   domain,
   domainPage,
+  emailPage,
   issuedKey,
   keyPage,
   team,
@@ -135,6 +135,10 @@ export function dashboardTests(get: () => Stack) {
             provider: { kind: "smtp", mailpit: true },
             http: {
               database: postgresDatabase(pool),
+              webhooks: {
+                encryptionKey: randomBytes(32).toString("base64"),
+                localOrigin: "http://127.0.0.1:9080",
+              },
               resolver: async (name) => records.get(name) ?? [],
             },
           }),
@@ -332,6 +336,19 @@ export function dashboardTests(get: () => Stack) {
           { ...message, to: blocked, subject: `Receipt ${i}` },
           { token },
         );
+      const usagePath = `${orgPath(org)}/usage`;
+      expect((await http(developer.proof, usagePath)).status).toBe(401);
+      expect((await http(developer.proof, `${usagePath}/summary`)).status).toBe(401);
+      expect((await http(owner.proof, `${usagePath}?days=91`)).status).toBe(400);
+      const daily = await (await http(owner.proof, `${usagePath}?days=7`)).json();
+      expect(daily.data).toHaveLength(7);
+      expect(daily.data[0]).toMatchObject({ accepted: 22, suppressed: 21, delivered: 0 });
+      expect(await (await http(owner.proof, `${usagePath}/summary`)).json()).toMatchObject({
+        today: { accepted: 22, suppressed: 21 },
+      });
+      const recent = emailPage.parse(await (await http(owner.proof, list)).json());
+      expect(recent.hasMore).toBe(true);
+      expect(recent.data).toHaveLength(20);
       const receipts = async (query: string) =>
         emailPage.parse(
           await (await http(owner.proof, `${list}?status=suppressed&${query}`)).json(),
@@ -443,6 +460,76 @@ export function dashboardTests(get: () => Stack) {
       expect(await service.canRegister(wrongAccount.identity.email, stale)).toBe(false);
       expect((await accept(wrongAccount.proof, stale)).status).toBe(404);
       expect((await http(owner.proof, `${prefix}/members/${adminId}`, "DELETE")).status).toBe(403);
+    });
+
+    it("protects suppression history and webhook diagnostics and replay", async () => {
+      const owner = person("Operations");
+      const viewer = person("Observer");
+      const org = await create(owner.proof, "Operations");
+      const prefix = orgPath(org);
+      expect((await invite(owner.proof, org, viewer.identity.email, "viewer")).status).toBe(204);
+      expect((await accept(viewer.proof, lastToken(viewer.identity.email))).status).toBe(200);
+      expect((await http(viewer.proof, `${prefix}/usage`)).status).toBe(200);
+      const blocks = `${prefix}/suppressions`;
+      const address = "Person+Tag@example.test";
+      expect((await http(viewer.proof, blocks)).status).toBe(403);
+      const block = await (await http(owner.proof, blocks, "POST", { address })).json();
+      expect((await http(viewer.proof, `${blocks}/${block.id}`, "DELETE")).status).toBe(403);
+      expect((await http(owner.proof, `${blocks}/${block.id}`, "DELETE")).status).toBe(204);
+      await http(owner.proof, blocks, "POST", { address });
+      await http(owner.proof, blocks, "POST", { address: "another@example.test" });
+      const filtered = `${blocks}?address=${encodeURIComponent(address)}`;
+      expect(await (await http(owner.proof, `${filtered}&reason=complaint`)).json()).toMatchObject({
+        data: [],
+      });
+      const firstPage = await (await http(owner.proof, `${filtered}&reason=manual&limit=1`)).json();
+      expect(firstPage.nextCursor).toBeTruthy();
+      const secondPage = await (
+        await http(owner.proof, `${filtered}&after=${firstPage.nextCursor}`)
+      ).json();
+      expect(secondPage.data).toHaveLength(1);
+      expect([...firstPage.data, ...secondPage.data]).toContainEqual(
+        expect.objectContaining({ id: block.id, removedAt: expect.any(String) }),
+      );
+      const hooks = `${prefix}/webhooks`;
+      const input = { url: "http://127.0.0.1:9080/events", events: ["email.accepted"] };
+      expect((await http(viewer.proof, hooks, "POST", input)).status).toBe(403);
+      const created = await http(owner.proof, hooks, "POST", input);
+      expect(created.status).toBe(201);
+      const hook = `${hooks}/${(await created.json()).id}`;
+      expect(await (await http(owner.proof, hooks)).text()).not.toContain("secret");
+      expect((await http(owner.proof, hook, "PATCH", { events: ["email.failed"] })).status).toBe(
+        200,
+      );
+      expect((await http(owner.proof, `${hook}/rotate`, "POST")).status).toBe(200);
+      const testJob = await (await http(owner.proof, `${hook}/test`, "POST")).json();
+      const job = `${prefix}/webhook-deliveries/${testJob.id}`;
+      expect((await http(viewer.proof, `${job}/payload`)).status).toBe(403);
+      expect(await (await http(owner.proof, `${job}/payload`)).json()).toMatchObject({
+        type: "webhook.test",
+        id: testJob.eventId,
+      });
+      expect((await http(owner.proof, `${job}/attempts`)).status).toBe(200);
+      expect((await http(owner.proof, `${job}/replay`, "POST")).status).toBe(409);
+      // Local terminal HTTP fixture: no network traffic or live webhook worker.
+      await get().pool.query(
+        "UPDATE sendock.webhook_deliveries SET status='failed', attempts=1,cycle_attempts=1,run_at=NULL,relay_at=NULL WHERE id=$1",
+        [testJob.id],
+      );
+      await get().pool.query(
+        "INSERT INTO sendock.webhook_attempts(delivery_id,attempt,finished_at,http_status,error) VALUES($1,1,now(),503,'http')",
+        [testJob.id],
+      );
+      expect(await (await http(owner.proof, `${job}/attempts`)).json()).toMatchObject({
+        data: [{ attempt: 1, httpStatus: 503, error: "http" }],
+      });
+      expect((await http(viewer.proof, `${job}/replay`, "POST")).status).toBe(403);
+      expect(await (await http(owner.proof, `${job}/replay`, "POST")).json()).toMatchObject({
+        eventId: testJob.eventId,
+        replays: 1,
+        status: "pending",
+      });
+      expect((await http(owner.proof, hook, "DELETE")).status).toBe(204);
     });
 
     it("shares the invitation budget across organizations for the same user", async () => {

@@ -1,23 +1,25 @@
 import {
   addSuppression,
-  emailFilters,
+  type DeliveryEvent,
+  type DeliveryReason,
   type EmailFilters,
   type EmailPage,
-  pageQuery,
-  type PageQuery,
+  emailFilters,
   type ListInput,
-  type DeliveryEvent,
+  type PageQuery,
+  pageQuery,
   type Suppression,
-  type DeliveryReason,
+  type SuppressionFilters,
+  suppressionFilters,
 } from "@sendock/contracts";
 import {
-  SendockError,
-  type RequireAccess,
   type Context,
-  parse,
   found,
   idOf,
   page,
+  parse,
+  type RequireAccess,
+  SendockError,
 } from "./access.js";
 
 export interface ProviderEvent {
@@ -41,7 +43,7 @@ export interface HistoryStore {
   emails(org: string, query: EmailFilters): Promise<EmailPage>;
   ingest(event: ProviderEvent): Promise<boolean>;
   events(org: string, id: string, query: PageQuery): Promise<DeliveryEvent[] | null>;
-  list(org: string, query: PageQuery): Promise<Suppression[]>;
+  list(org: string, query: SuppressionFilters): Promise<Suppression[]>;
   add(org: string, address: string, keyId?: string): Promise<Suppression>;
   remove(org: string, id: string, keyId?: string): Promise<boolean>;
 }
@@ -62,9 +64,16 @@ export function historyService(store: HistoryStore, authorize: RequireAccess) {
       return page(found(await store.events(organizationId, idOf(id), query)), query.limit);
     },
     suppressions: {
-      async list(input: ListInput, ctx: Context) {
+      async list(
+        input: ListInput & Partial<Pick<Suppression, "address" | "reason">>,
+        ctx: Context,
+      ) {
         const { organizationId } = await admin(ctx);
-        const query = parse(pageQuery, input, "Use limit 1–100 and an optional after UUID.");
+        const query = parse(
+          suppressionFilters,
+          input,
+          "Check the exact address, reason and pagination.",
+        );
         return page(await store.list(organizationId, query), query.limit);
       },
       async add(input: { address: string }, ctx: Context) {
