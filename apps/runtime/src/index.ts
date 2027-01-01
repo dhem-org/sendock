@@ -1,7 +1,7 @@
 import { type Logger, createSendock, digest } from "@sendock/core";
 import { postgresDatabase } from "@sendock/database";
 import { smtpProvider } from "@sendock/provider-smtp";
-import { bullQueue } from "@sendock/queue";
+import { bullQueue, webhookQueue } from "@sendock/queue";
 import { Pool } from "pg";
 import { z } from "zod";
 
@@ -50,7 +50,29 @@ async function sesRuntime() {
   };
 }
 
+function webhookSettings() {
+  const env = config(
+    z.object({
+      SENDOCK_WEBHOOK_KEY: z.union([z.literal(""), z.base64().length(44)]).optional(),
+      SENDOCK_WEBHOOK_TIMEOUT_MS: z.coerce.number().int().min(1).max(30000).default(5000),
+      SENDOCK_WEBHOOK_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(8),
+      SENDOCK_WEBHOOK_CONCURRENCY: z.coerce.number().int().min(1).max(100).default(5),
+    }),
+  );
+  return {
+    concurrency: env.SENDOCK_WEBHOOK_CONCURRENCY,
+    settings: env.SENDOCK_WEBHOOK_KEY
+      ? {
+          encryptionKey: env.SENDOCK_WEBHOOK_KEY,
+          timeoutMs: env.SENDOCK_WEBHOOK_TIMEOUT_MS,
+          maxAttempts: env.SENDOCK_WEBHOOK_ATTEMPTS,
+        }
+      : null,
+  };
+}
+
 export async function apiRuntime() {
+  const { settings } = webhookSettings();
   const env = config(
     database.extend({ PORT: port.default(3000), SENDOCK_HOST: z.ipv4().default("127.0.0.1") }),
   );
@@ -60,6 +82,7 @@ export async function apiRuntime() {
     sendock: createSendock({
       database: postgresDatabase(pool),
       logger,
+      ...(settings ? { webhooks: settings } : {}),
       ...(ses ? { providerDomains: ses.provider.domains } : {}),
     }),
     port: env.PORT,
@@ -72,6 +95,7 @@ export async function apiRuntime() {
 }
 
 export async function workerRuntime() {
+  const { settings, concurrency } = webhookSettings();
   const env = config(
     database.extend({ REDIS_URL: z.url({ protocol: /^rediss?$/, hostname: /.+/ }) }),
   );
@@ -83,7 +107,7 @@ export async function workerRuntime() {
   const provider = ses?.provider ?? smtpDelivery();
   const pool = connect(env.DATABASE_URL);
   const queue = bullQueue(env.REDIS_URL, logger);
-  const sendock = createSendock({ database: postgresDatabase(pool), queue, provider, logger });
+  const hooks = settings ? webhookQueue(env.REDIS_URL, logger) : null;
   let feedback: { close(): Promise<void> } | undefined;
   async function close() {
     try {
@@ -91,13 +115,20 @@ export async function workerRuntime() {
     } finally {
       ses?.provider.close();
       try {
-        await queue.close();
+        await Promise.all([queue.close(), hooks?.close()]);
       } finally {
         await pool.end();
       }
     }
   }
   try {
+    const sendock = createSendock({
+      database: postgresDatabase(pool),
+      queue,
+      provider,
+      logger,
+      ...(settings && hooks ? { webhooks: { ...settings, queue: hooks } } : {}),
+    });
     if (ses) {
       const { SES_TOPIC_ARN: topicArn, SES_QUEUE_URL: queueUrl } = config(
         z.object({ SES_TOPIC_ARN: z.string(), SES_QUEUE_URL: z.string() }),
@@ -109,7 +140,7 @@ export async function workerRuntime() {
         sendock.report,
       );
     }
-    return { sendock, close };
+    return { sendock, close, concurrency };
   } catch (error) {
     await close();
     throw error;

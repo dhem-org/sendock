@@ -62,6 +62,8 @@ export const permission = z.enum([
   "keys:manage",
   "suppressions:manage",
   "domains:provision",
+  "usage:read",
+  "webhooks:manage",
 ]);
 export type Permission = z.infer<typeof permission>;
 const keyName = z

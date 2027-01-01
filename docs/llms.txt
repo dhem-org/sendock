@@ -9,6 +9,8 @@
 - [Domains](domains.md): registration, TXT challenges, ownership vs provider readiness, suspension
 - [API keys](api-keys.md): operator bootstrap, upgrade path, least privilege, rotation and pagination
 - [Delivery](delivery.md): HTTP rules, recipient diagnostics, events, organization suppressions and reconciliation
+- [Usage and policy](usage.md): accounting, UTC limits, request throttling, sandbox, abuse controls and operator audit
+- [Customer webhooks](webhooks.md): endpoint grants, signing, verification, duplicate handling, retries, replay and safe testing
 - [SES v2](ses.md): provider configuration, Easy DKIM, MAIL FROM, authenticated SNS → SQS, IAM, failure modes and tenant boundaries
 - [OpenAPI 3.1](openapi.json): generated from packages/contracts
 - [Agent instructions](../AGENTS.md): repository checks and change boundaries

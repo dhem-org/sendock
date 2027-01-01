@@ -6,8 +6,19 @@ export function bullQueue(
   url: string,
   logger?: Logger,
 ): DispatchQueue & { close(): Promise<void> } {
-  const name = "sendock-dispatch";
-  const publisher = new Queue<{ recipientId: string }>(name, {
+  return createQueue(url, "dispatch", "recipientId", logger);
+}
+export function webhookQueue(url: string, logger?: Logger) {
+  return createQueue(url, "webhooks", "deliveryId", logger);
+}
+function createQueue(
+  url: string,
+  jobName: string,
+  key: string,
+  logger?: Logger,
+): DispatchQueue & { close(): Promise<void> } {
+  const name = `sendock-${jobName}`;
+  const publisher = new Queue<Record<string, string>>(name, {
     connection: { url, maxRetriesPerRequest: 1 },
     defaultJobOptions: { removeOnComplete: true, removeOnFail: true },
   });
@@ -22,17 +33,21 @@ export function bullQueue(
   return {
     async publish(ids) {
       await publisher.addBulk(
-        ids.map((recipientId) => ({
-          name: "dispatch",
-          data: { recipientId },
-          opts: { jobId: recipientId },
+        ids.map((id) => ({
+          name: jobName,
+          data: { [key]: id },
+          opts: { jobId: id },
         })),
       );
     },
     consume(process, concurrency) {
-      const worker = new Worker<{ recipientId: string }>(
+      const worker = new Worker<Record<string, string>>(
         name,
-        (job) => process(job.data.recipientId),
+        (job) => {
+          const id = job.data[key];
+          if (!id) throw new Error("Missing job identifier");
+          return process(id);
+        },
         {
           connection: { url, maxRetriesPerRequest: null },
           concurrency,

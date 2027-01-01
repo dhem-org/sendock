@@ -1,5 +1,8 @@
 import { z } from "zod";
 export * from "./management.js";
+export * from "./usage.js";
+export * from "./webhooks.js";
+import { webhookEvent } from "./webhooks.js";
 import { resourceId } from "./management.js";
 
 const address = z
@@ -66,10 +69,30 @@ export const deliveryReason = z.enum([
   "provider_delay",
   "rendering_failure",
   "domain_ineligible",
+  "policy_ineligible",
   "manual",
   "retry_exhausted",
   "temporary_failure",
   "handoff_expired",
+]);
+const envelope = {
+  version: z.literal(1),
+  id: resourceId,
+  timestamp: z.iso.datetime({ offset: true }),
+};
+export const webhookPayload = z.union([
+  z.object({
+    ...envelope,
+    type: webhookEvent,
+    data: z.object({
+      emailId,
+      recipientId: resourceId,
+      attempt: z.int().nonnegative(),
+      source: z.enum(["sendock", "provider"]),
+      reason: deliveryReason.nullable(),
+    }),
+  }),
+  z.object({ ...envelope, type: z.literal("webhook.test"), data: z.null() }),
 ]);
 export type DeliveryReason = z.infer<typeof deliveryReason>;
 const diagnostics = {
@@ -132,6 +155,11 @@ export const errorCode = z.enum([
   "domain_conflict",
   "state_conflict",
   "payload_too_large",
+  "rate_limited",
+  "quota_exceeded",
+  "sending_suspended",
+  "sandbox_restricted",
+  "webhooks_unavailable",
   "internal_error",
 ]);
 export const apiError = z.object({

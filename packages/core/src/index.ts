@@ -1,4 +1,16 @@
-import { access, digest, SendockError, type Authenticate, type Authorize } from "./access.js";
+import { webhookService, type WebhookOptions, type WebhookStore } from "./webhooks.js";
+export type { WebhookStore, WebhookOptions } from "./webhooks.js";
+import { usageService, type UsageStore } from "./usage.js";
+export type { UsageStore, PolicyChange } from "./usage.js";
+export type { SendingPolicy, PolicyInput } from "@sendock/contracts";
+import {
+  type RequestLimiter,
+  access,
+  digest,
+  SendockError,
+  type Authenticate,
+  type Authorize,
+} from "./access.js";
 import { domainService, type DomainStore } from "./domains.js";
 import { keyService, type KeyStore } from "./keys.js";
 import { historyService, type HistoryStore, type ProviderEvent } from "./history.js";
@@ -12,6 +24,7 @@ export {
   type Authenticate,
   type Authorize,
   type Grant,
+  type RequestLimiter,
   type Credential,
   type Context,
 } from "./access.js";
@@ -47,13 +60,12 @@ export interface Provider {
   send(delivery: Delivery): Promise<Outcome | Submission>;
 }
 export interface Queue {
-  publish(recipientIds: string[]): Promise<void>;
-  consume(
-    process: (recipientId: string) => Promise<void>,
-    concurrency: number,
-  ): { close(): Promise<void> };
+  publish(ids: string[]): Promise<void>;
+  consume(process: (id: string) => Promise<void>, concurrency: number): { close(): Promise<void> };
 }
 export interface Database {
+  usage?: UsageStore;
+  webhooks?: WebhookStore;
   domains: DomainStore;
   history: HistoryStore;
   keys: KeyStore;
@@ -78,23 +90,33 @@ export interface Logger {
       | "dispatch_error"
       | "queue_error"
       | "database_error"
+      | "webhook_error"
       | "feedback_error",
   ): void;
 }
 export interface Metrics {
+  webhook?(outcome: "succeeded" | "retry" | "failed"): void;
   increment(event: RecipientStatus, source: "api" | "dispatch" | "provider"): void;
 }
 type Options = DnsOptions & {
   database: Database;
   auth?: Authenticate;
   authorize?: Authorize;
+  requestLimiter?: RequestLimiter;
+  webhooks?: WebhookOptions;
   logger?: Logger;
   metrics?: Metrics;
 } & ({ queue: Queue; provider: Provider } | { queue?: never; provider?: never });
 
 export function createSendock(options: Options) {
   const { database, auth, logger, metrics, queue, provider } = options;
-  const authorize = access(auth ?? ((token) => database.findKey(digest(token))), options.authorize);
+  if (queue && queue === options.webhooks?.queue)
+    throw new Error("Use an independent webhook queue");
+  const authorize = access(
+    auth ?? ((token) => database.findKey(digest(token))),
+    options.authorize,
+    options.requestLimiter ?? database.usage?.limit,
+  );
   const providerDomains = options.providerDomains ?? provider?.domains;
   if (provider && providerDomains && provider.policy !== providerDomains.policy)
     throw new Error("Provider policies must match");
@@ -115,6 +137,8 @@ export function createSendock(options: Options) {
   }
   return {
     report,
+    ...usageService(database.usage, authorize),
+    ...webhookService(database.webhooks, authorize, options.webhooks, metrics),
     suppressions: history.suppressions,
     // Trusted provider adapter only. Never mount this as a bearer API operation.
     async ingest(event: ProviderEvent) {

@@ -87,6 +87,11 @@ export async function checkBootstrap(admin: Pool, connectionString: string) {
           SELECT id,status,0 FROM sendock.recipients;
         INSERT INTO sendock.outbox(recipient_id) SELECT id FROM sendock.recipients;`);
       await client.query(await readFile("packages/database/migrations/0002_feedback.sql", "utf8"));
+      await client.query(await readFile("packages/database/migrations/0003_usage.sql", "utf8"));
+      await client.query(await readFile("packages/database/migrations/0004_webhooks.sql", "utf8"));
+      expect(
+        (await client.query("SELECT category,amount::int FROM sendock.usage_daily")).rows,
+      ).toEqual([{ category: "accepted", amount: 1 }]);
       expect(
         (
           await client.query(
@@ -110,8 +115,23 @@ export async function checkBootstrap(admin: Pool, connectionString: string) {
     const first = await bootstrap(url.href);
     const identity = await postgresDatabase(pool).findKey(digest(first.token));
     expect(identity?.permissions).toEqual(
-      expect.arrayContaining(["keys:manage", "suppressions:manage", "domains:provision"]),
+      expect.arrayContaining([
+        "keys:manage",
+        "suppressions:manage",
+        "domains:provision",
+        "usage:read",
+        "webhooks:manage",
+      ]),
     );
+    if (!identity) throw new Error("missing admin");
+    const org = identity.organizationId;
+    for (const action of ["suspend", "restore"]) {
+      expect(await run(url.href, "policy", [org, "test-operator", action])).toBe(0);
+      expect(
+        (await pool.query("SELECT suspended FROM sendock.organizations WHERE id=$1", [org])).rows[0]
+          .suspended,
+      ).toBe(action === "suspend");
+    }
     expect((await pool.query("SELECT id FROM sendock.organizations")).rowCount).toBe(1);
     expect((await pool.query("SELECT id FROM sendock.api_keys")).rowCount).toBe(1);
     expect(await run(connectionString, "seed", [])).not.toBe(0);

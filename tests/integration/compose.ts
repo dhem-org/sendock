@@ -13,6 +13,7 @@ export function compose(...args: string[]) {
     env: {
       ...process.env,
       SENDOCK_DEV_KEY: token,
+      SENDOCK_WEBHOOK_KEY: "",
       PG_HOST_PORT: "0",
       REDIS_HOST_PORT: "0",
       MAILPIT_HOST_PORT: "0",
@@ -31,7 +32,7 @@ export async function start() {
   const mailpit = `http://${endpoint("mailpit", 8025)}/api/v1`;
   const host = spawn(process.execPath, ["examples/embedded/dist/index.js"], {
     stdio: ["ignore", "pipe", "inherit"],
-    env: { ...process.env, DATABASE_URL: connectionString, PORT: "0" },
+    env: { ...process.env, SENDOCK_WEBHOOK_KEY: "", DATABASE_URL: connectionString, PORT: "0" },
   });
   try {
     const [line] = await once(host.stdout, "data", { signal: AbortSignal.timeout(10000) });

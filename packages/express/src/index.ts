@@ -12,6 +12,11 @@ const codes: Record<ErrorCode, number> = {
   state_conflict: 409,
   payload_too_large: 413,
   internal_error: 500,
+  rate_limited: 429,
+  quota_exceeded: 429,
+  sending_suspended: 403,
+  sandbox_restricted: 403,
+  webhooks_unavailable: 503,
 };
 function context(req: Request) {
   return { token: /^Bearer ([^\s,]+)$/i.exec(req.get("Authorization") ?? "")?.[1] ?? "" };
@@ -22,6 +27,8 @@ export function expressAdapter({
   domains,
   apiKeys,
   suppressions,
+  usage,
+  webhooks,
   report,
 }: Sendock): Router {
   const router = Router();
@@ -29,6 +36,46 @@ export function expressAdapter({
   router.use((_req, res, next) => {
     res.set("Cache-Control", "no-store");
     next();
+  });
+  router.post("/webhooks", body, async (req, res) => {
+    res.status(201).json(await webhooks.create(req.body, context(req)));
+  });
+  router.get("/webhooks", async (req, res) => {
+    res.json(await webhooks.list(req.query as ListInput, context(req)));
+  });
+  router.get("/webhooks/:id", async (req, res) => {
+    res.json(await webhooks.get(req.params.id, context(req)));
+  });
+  router.patch("/webhooks/:id", body, async (req, res) => {
+    res.json(await webhooks.update(req.params.id, req.body, context(req)));
+  });
+  router.delete("/webhooks/:id", async (req, res) => {
+    await webhooks.delete(req.params.id, context(req));
+    res.sendStatus(204);
+  });
+  router.post("/webhooks/:id/rotate", async (req, res) => {
+    res.json(await webhooks.rotate(req.params.id, context(req)));
+  });
+  router.post("/webhooks/:id/test", async (req, res) => {
+    res.status(202).json(await webhooks.test(req.params.id, context(req)));
+  });
+  router.get("/webhooks/:id/deliveries", async (req, res) => {
+    res.json(await webhooks.deliveries(req.params.id, req.query as ListInput, context(req)));
+  });
+  router.get("/webhook-deliveries/:id", async (req, res) => {
+    res.json(await webhooks.delivery(req.params.id, context(req)));
+  });
+  router.get("/webhook-deliveries/:id/attempts", async (req, res) => {
+    res.json(await webhooks.attempts(req.params.id, req.query as ListInput, context(req)));
+  });
+  router.post("/webhook-deliveries/:id/replay", async (req, res) => {
+    res.status(202).json(await webhooks.replay(req.params.id, context(req)));
+  });
+  router.get("/usage", async (req, res) => {
+    res.json(await usage.list(req.query, context(req)));
+  });
+  router.get("/usage/summary", async (req, res) => {
+    res.json(await usage.summary(context(req)));
   });
   router.post("/emails", body, async (req, res) => {
     const result = await emails.send(req.body, {
@@ -102,6 +149,8 @@ export function expressAdapter({
     if (error instanceof SendockError) code = error.code;
     else if (error?.type === "entity.too.large") code = "payload_too_large";
     else if (error?.status >= 400 && error.status < 500) code = "invalid_request";
+    if (error instanceof SendockError && error.retryAfter)
+      res.set("Retry-After", String(error.retryAfter));
     if (code === "internal_error") report("request_error");
     res
       .status(codes[code])

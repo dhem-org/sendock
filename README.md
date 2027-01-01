@@ -2,7 +2,7 @@
 
 Run a transactional email API on its own or mount it inside Express 5. Both use the same Node.js core, PostgreSQL outbox, BullMQ worker and choice of SMTP or [Amazon SES v2](docs/ses.md). No Dhem account or external delivery service is needed.
 
-**Development preview.** The local stack captures mail in Mailpit. Sendock can verify DNS ownership and manage scoped credentials. SES adds Easy DKIM setup, asynchronous delivery history and automatic bounce/complaint suppressions. Neither provider proves inbox placement. Don't expose this stack publicly or use real recipient data. Packages are private workspaces, not published releases.
+**Development preview.** The local stack captures mail in Mailpit. Sendock can verify DNS ownership and manage scoped credentials. SES adds Easy DKIM setup, asynchronous delivery history and automatic bounce/complaint suppressions. [Customer webhooks](docs/webhooks.md) deliver signed lifecycle events independently of the mail queue. [Usage and sending controls](docs/usage.md) meter recipients in PostgreSQL, with optional quotas, throttling, sandbox allowlists and reputation thresholds. Neither provider proves inbox placement. Don't expose this stack publicly or use real recipient data. Packages are private workspaces, not published releases.
 
 ## Send a message with Docker Compose
 
@@ -46,6 +46,12 @@ For a standalone installation, [bootstrap the first administrator](docs/api-keys
 3. Use the same email API. A disabled, suspended or deleted domain blocks new sends and invalidates queued work, but history remains available.
 
 Upgrading an existing installation? Stop the old processes, back up PostgreSQL and follow the [migration and first-admin instructions](docs/api-keys.md#first-administrator). Existing keys aren't promoted.
+
+## Observe and control sending
+
+Use a key with `usage:read` for `GET /v1/usage?days=7` and `GET /v1/usage/summary`. No default commercial quotas, accounts or billing services. [Configure an organization](docs/usage.md) from a trusted operator shell; changing limits is never a customer-facing HTTP operation.
+
+To enable [webhooks](docs/webhooks.md), persist a separate 32-byte base64 `SENDOCK_WEBHOOK_KEY` on the API and worker. Register HTTPS receivers with `webhooks:manage`, verify the raw body and deduplicate event IDs. The [TypeScript receiver](examples/embedded/src/receiver.ts) and loopback integration fixture need no third-party webhook service.
 
 ## Embed the same API
 

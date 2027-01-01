@@ -296,6 +296,7 @@ export function feedbackTests(stack: () => Awaited<ReturnType<typeof start>>) {
     it("reconciles unknown handoffs, retains soft bounces and scopes hard bounce and complaint blocks", async () => {
       const service = api();
       const database = db();
+      const before = (await service.usage.summary(ctx)).today;
       const addresses = [
         "hard@example.test",
         "soft@example.test",
@@ -364,6 +365,17 @@ export function feedbackTests(stack: () => Awaited<ReturnType<typeof start>>) {
         "complained",
         "deferred",
       ]);
+      const { today, reputation } = await service.usage.summary(ctx);
+      expect(today).toMatchObject({
+        submitted: before.submitted + 4,
+        billable: before.billable + 4,
+        bounced: before.bounced + 2,
+        hardBounced: before.hardBounced + 1,
+        complained: before.complained + 1,
+        unknown: before.unknown,
+      });
+      expect(reputation.complaintRate).toBe(today.complained / today.submitted);
+      expect(reputation.hardBounceRate).toBe(today.hardBounced / today.submitted);
       const again = await service.emails.send({ ...message, to: addresses }, ctx);
       expect((await service.emails.get(again.id, ctx)).recipients.map((row) => row.status)).toEqual(
         ["accepted", "accepted", "suppressed", "accepted"],

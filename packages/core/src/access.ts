@@ -5,6 +5,7 @@ export class SendockError extends Error {
   constructor(
     readonly code: ErrorCode,
     readonly hint?: string,
+    readonly retryAfter?: number,
   ) {
     super(code);
   }
@@ -41,7 +42,8 @@ export function dashboardAuth<Subject>(
   };
 }
 
-export function access(auth: Authenticate, authorize?: Authorize) {
+export type RequestLimiter = (grant: Readonly<Grant>) => Promise<number | null>;
+export function access(auth: Authenticate, authorize?: Authorize, limit?: RequestLimiter) {
   return async ({ token }: Context, permission: Permission) => {
     const grant = token ? await auth(token) : null;
     if (
@@ -50,6 +52,13 @@ export function access(auth: Authenticate, authorize?: Authorize) {
       (grant.expiresAt != null && !(Date.parse(grant.expiresAt) > Date.now()))
     )
       throw new SendockError("unauthorized");
+    const wait = await limit?.(grant);
+    if (wait != null)
+      throw new SendockError(
+        "rate_limited",
+        "Slow down and retry after the indicated interval.",
+        Math.max(1, Math.ceil(wait)),
+      );
     // Resolve the effective permission set, including for delegation.
     const permissions: Permission[] = [];
     for (const p of grant.permissions) {

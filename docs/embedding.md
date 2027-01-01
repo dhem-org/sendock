@@ -34,7 +34,7 @@ const sendock = createSendock({ database });
 app.use("/api/sendock/v1", expressAdapter(sendock));
 ```
 
-Mount before any global JSON parser to retain the adapter's size limit and error format. The router adds `/emails`, `/suppressions`, `/domains` and `/api-keys` and their resource routes, not another version prefix. Migrate the same database used by the worker. The HTTP process has no dependency on a live queue or SMTP connection.
+Mount before any global JSON parser to retain the adapter's size limit and error format. The router adds `/emails`, `/suppressions`, `/domains`, `/api-keys`, `/usage`, `/webhooks` and `/webhook-deliveries` and their resource routes, not another version prefix. Migrate the same database used by the worker. The HTTP process has no dependency on a live queue or SMTP connection.
 
 By default each request looks up the bearer token's SHA-256 digest. To integrate another identity system, inject an async `auth(token)` returning `{ organizationId, permissions }` or `null`. This **replaces** key verification. Validate issuer, membership, permissions and revocation in the host; never trust a caller-supplied organization. The optional `logger.error(event)` and `metrics.increment(event, source)` hooks take bounded names only. For a host-owned Prometheus counter with labels `event` and `source`, pass `metrics: { increment: (event, source) => counter.inc({event, source}) }`. Count API acceptances, dispatch outcomes and unique provider events separately. A submission and subsequent Send notification are different observations, not two messages. This is operational telemetry, not a billable ledger or a complete count of database transitions.
 
@@ -137,4 +137,64 @@ async function shutdown() {
 
 Register shutdown with the host's lifecycle. `worker.close()` drains its relay and closes its consumer, not the injected publisher or pool. The SMTP adapter uses non-pooled transports. Stop accepting HTTP requests before closing the API's pool. See [standalone composition](../apps/runtime/src/index.ts) and [worker entry point](../apps/worker/src/index.ts).
 
-Use a dedicated Redis database per Sendock installation. The dispatch queue name is fixed. Configure Redis with `noeviction`; do not share queue keys across independent PostgreSQL databases.
+Use a dedicated Redis database per Sendock installation. The dispatch and webhook queue names are fixed. Configure Redis with `noeviction`; do not share queue keys across independent PostgreSQL databases.
+
+## Inject sending controls
+
+[Policy CLI and semantics](usage.md). Keep limits in PostgreSQL so every HTTP mount and worker sees the same settings. From an authenticated **operator process**, not a public request handler:
+
+```ts
+import { createSendock } from "@sendock/core";
+import { postgresDatabase } from "@sendock/database";
+import { Pool } from "pg";
+
+const { DATABASE_URL, ORG_ID } = process.env;
+if (!DATABASE_URL || !ORG_ID) throw new Error("Configure operator context");
+const pool = new Pool({ connectionString: DATABASE_URL });
+try {
+  const database = postgresDatabase(pool, {
+    sendingRule: ({ to }) => to.toLowerCase().endsWith("@example.test"),
+  });
+  const service = createSendock({ database });
+  await service.configurePolicy(
+    ORG_ID,
+    {
+      mode: "sandbox",
+      allow: ["reader@example.test"],
+      daily: 50,
+      monthly: 500,
+      requests: { requestsPerMinute: 120, burst: 10 },
+    },
+    "local-operator",
+  );
+} finally {
+  await pool.end();
+}
+```
+
+The optional `sendingRule({organizationId,from,to})` is an additional deny-only check, not persisted by `configurePolicy`. Inject the same rule when constructing the database adapter on **every** HTTP and dispatch host. It runs synchronously under transaction locks; use pure, local decisions only. Never perform I/O there. Omit it for the standard installation. A host can replace the built-in request buckets with `createSendock({database, requestLimiter: async grant => ...})` returning null for allow or positive seconds to retry. Apply a replacement consistently; it does not bypass durable recipient quotas.
+
+## Deliver customer webhooks
+
+For HTTP only, pass `createSendock({ database, webhooks: { encryptionKey } })`. Reads, disable and delete work without a key. Use a separate queue and worker for [customer notifications](webhooks.md), even inside an existing worker process:
+
+```ts
+import { createSendock } from "@sendock/core";
+import { webhookQueue } from "@sendock/queue";
+import { createWebhookWorker } from "@sendock/worker";
+
+// database and encryptionKey are host-owned, as above
+const publisher = webhookQueue("redis://127.0.0.1:56379");
+const hooks = createSendock({
+  database,
+  webhooks: { encryptionKey, queue: publisher, timeoutMs: 5000, maxAttempts: 8 },
+});
+const consumer = createWebhookWorker(hooks, { concurrency: 5 });
+async function closeWebhooks() {
+  await consumer.close();
+  await publisher.close();
+  // Close shared pool only after all other consumers and API mounts drain.
+}
+```
+
+No email provider or AWS reader is required by this consumer. Inject `logger.error`, `metrics.increment` and optionally `metrics.webhook(outcome)` for external telemetry. The latter reports succeeded/retry/failed after processing; it isn't the authoritative attempt history. See the tested [loopback fixtures](../tests/integration/webhooks.ts).
