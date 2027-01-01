@@ -1,0 +1,10 @@
+{
+  "secret": "whsec_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+  "body": "{\"id\": \"752fc659-8671-4481-8369-1c96833d7b38\", \"version\": 1, \"type\": \"webhook.test\", \"timestamp\": \"2025-01-01T00:00:00Z\", \"data\": null}\n",
+  "headers": {
+    "webhook-id": "752fc659-8671-4481-8369-1c96833d7b38",
+    "webhook-timestamp": "1735689600",
+    "webhook-signature": "v1,invalid v1,BWfghACINzRKbcmcQYohuozE9xC2WEJl7Q/K3LWnSfE="
+  },
+  "mismatched": "v1,+pol5pqZvcNbLhKB0b+wrZst8tZzlo2tEDu6y8Vge2Y="
+}
