@@ -27,6 +27,7 @@
     "watch:worker": "node --watch apps/worker/dist/index.js",
     "embedded": "tsc -b examples/embedded && node examples/embedded/dist/index.js",
     "migrate": "tsc -b apps/runtime && node apps/runtime/dist/migrate.js",
+    "retention": "tsc -b apps/runtime && node apps/runtime/dist/retention.js",
     "policy": "tsc -b apps/runtime && node apps/runtime/dist/policy.js",
     "bootstrap": "tsc -b apps/runtime && node apps/runtime/dist/bootstrap.js",
     "seed:dev": "tsc -b apps/runtime && node apps/runtime/dist/seed.js",

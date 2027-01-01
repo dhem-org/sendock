@@ -98,6 +98,7 @@ export const emails = s.table("emails", {
   domainGeneration: integer("domain_generation").default(0).notNull(),
   from: text("sender").notNull(),
   subject: text().notNull(),
+  contentExpired: boolean("content_expired").notNull().default(false),
   text: text("body_text"),
   html: text("body_html"),
   createdAt: time("created_at").defaultNow().notNull(),
@@ -122,12 +123,12 @@ export const recipients = s.table("recipients", {
 });
 export const events = s.table("events", {
   id: bigint({ mode: "bigint" }).primaryKey().generatedAlwaysAsIdentity(),
-  createdAt: time("created_at").defaultNow().notNull(),
+  createdAt: time("created_at").defaultNow(),
   recipientId: recipientId(),
   status: status().notNull(),
   attempt: integer().notNull(),
   messageId: text("message_id"),
-  publicId: uuid("public_id").defaultRandom().notNull(),
+  publicId: uuid("public_id").defaultRandom(),
   providerEventId: text("provider_event_id"),
   reason: text().$type<DeliveryReason>(),
   occurredAt: time("occurred_at"),
@@ -168,6 +169,7 @@ export const deliveries = s.table("webhook_deliveries", {
   replays: integer().default(0).notNull(),
   cycleAttempts: integer("cycle_attempts").default(0).notNull(),
   createdAt: time("created_at").defaultNow().notNull(),
+  terminalAt: time("terminal_at"),
   runAt: time("run_at").defaultNow(),
   relayAt: time("relay_at").defaultNow(),
 });

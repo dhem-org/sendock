@@ -37,9 +37,11 @@ function start(
   }, concurrency);
   let closing: Promise<void> | undefined;
   let timer: NodeJS.Timeout;
+  let lastSuccess = -Infinity;
   const relay = async () => {
     try {
       await dispatch.relay();
+      lastSuccess = performance.now();
     } catch {
       sendock.report("relay_error");
     }
@@ -50,9 +52,12 @@ function start(
   };
   let running = relay();
   return {
+    healthy: () => !closing && performance.now() - lastSuccess < Math.max(15000, pollMs * 3),
     close() {
       clearTimeout(timer);
-      closing ??= Promise.all([running, consumer.close()]).then(() => undefined);
+      closing ??= Promise.allSettled([running, consumer.close()]).then((results) => {
+        if (results.some((r) => r.status === "rejected")) throw new Error("Worker drain failed");
+      });
       return closing;
     },
   };

@@ -24,7 +24,7 @@ Errors use `{"error":{"code":"invalid_request"}}`. Expect 400 for invalid input,
 
 Use `emails:read` and pass `limit` (1–100, default 20) and an optional event UUID `after`. Follow `nextCursor` until null. A foreign email or cursor outside this email returns 404. Results are in ascending database sequence order, not provider timestamp order or a snapshot. Refresh from the start when investigating concurrent activity.
 
-Each entry has an opaque ID, `recipientId`, `attempt` (0 before dispatch), `status`, `reason`, `messageId`, `source` (sendock or provider), `occurredAt` (provider time where available) and `recordedAt`. Join to the recipient by ID. No raw diagnostics, private attempt tags, content or headers. History is append-only; the last row is **not** necessarily the current state.
+Each entry has an opaque ID, `recipientId`, `attempt` (0 before dispatch), `status`, `reason`, `messageId`, `source` (sendock or provider), `occurredAt` (provider time where available) and `recordedAt`. Join to the recipient by ID. No raw diagnostics, private attempt tags, content or headers. History is append-only until [operator-configured expiry](operations.md#retention); the last row is **not** necessarily the current state.
 
 ## Follow a submission
 
@@ -50,7 +50,7 @@ An email with uniform recipient states shows that state (including any feedback 
 | `rejected` / `failed`         | Review content, configuration, domain state or retry exhaustion. An SMTP 5xx alone does not prove an invalid mailbox.                    |
 | `suppressed`                  | Local block, or `provider_suppressed` by SES. These lists are independent.                                                               |
 
-Current state favors stronger evidence regardless of arrival order: complaint, bounce, suppression, rejection, failure, delivery, provider delay, submission. A late Send or Delay cannot erase a bounce. All distinct events remain readable. SMTP provides no asynchronous feedback.
+Current state favors stronger evidence regardless of arrival order: complaint, bounce, suppression, rejection, failure, delivery, provider delay, submission. A late Send or Delay cannot erase a bounce. Distinct events remain readable until expiry. SMTP provides no asynchronous feedback.
 
 ## Suppressions
 
@@ -88,4 +88,4 @@ WHERE m.organization_id = :'org_id' AND m.id = :'email_id'
 ORDER BY r.position, e.id;
 ```
 
-Message content and history persist in PostgreSQL without automatic expiry. Treat the database and Mailpit as sensitive. Usage and webhook history are also durable. There is no automatic production retention or inbox telemetry.
+[Retention](operations.md#retention) is off by default. After content expiry the subject reads `[expired]` and the bodies are gone. Timeline expiry can leave an empty page or make old cursors return 404; restart pagination. The current recipient projection, idempotency, suppressions and accounting survive. Treat PostgreSQL, backups and Mailpit as sensitive. There is no inbox telemetry.

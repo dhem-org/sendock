@@ -4,7 +4,7 @@ The dashboard is optional. The default standalone API is **headless**: no authen
 
 ## First send locally
 
-Use Node 24, Bun 1.4.5, Docker Compose v2+ and OpenSSL. The supplied Compose file is for loopback development only. This example starts its seeded organization, not a production tenant.
+Use Node 24, Bun 1.4.5, Docker Compose v2+ and OpenSSL. The default `compose.yaml` is for loopback development only. This example starts its seeded organization, not a production tenant.
 
 ```sh
 bun install --frozen-lockfile
@@ -40,7 +40,7 @@ bun run owner "$private/setup" owner@example.test 00000000-0000-4000-8000-000000
 
 ## Self-hosting and upgrades
 
-Use a dedicated database, Redis, HTTPS and an independent, functioning account SMTP relay. Configure the worker for [SMTP or SES](embedding.md) separately. Don't run the development seed, expose development ports, or use the sample Compose defaults in production. Back up PostgreSQL and secrets, stop old hosts, build with `bun run build`, and run `bun run migrate` once. 0005 adds product identities, membership and invitation records; 0006 adds isolated Better Auth tables. 0007 and 0008 index suppression filters and recent emails; allow time for index builds. Existing organizations start **without human owners**. No key, domain, sending policy, role or message history is inferred from an email address or promoted. These migrations also work for headless upgrades.
+For [production Compose and migration 0009](operations.md), use the operations runbook. Use a dedicated database, Redis, HTTPS and an independent, functioning account SMTP relay. Configure the worker for [SMTP or SES](embedding.md) separately. Don't run the development seed, expose development ports, or use the sample Compose defaults in production. Back up PostgreSQL and secrets, stop old hosts, build with `bun run build`, and run `bun run migrate` once. 0005 adds product identities, membership and invitation records; 0006 adds isolated Better Auth tables. 0007 and 0008 index suppression filters and recent emails; allow time for index builds. Existing organizations start **without human owners**. No key, domain, sending policy, role or message history is inferred from an email address or promoted. These migrations also work for headless upgrades.
 
 With `DATABASE_URL` set privately, choose **one** operator command:
 

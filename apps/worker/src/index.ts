@@ -1,15 +1,21 @@
+import { createServer } from "node:http";
 import { onShutdown, workerRuntime } from "@sendock/runtime";
 import { createWorker, createWebhookWorker } from "@sendock/worker";
 
 const runtime = await workerRuntime();
-const worker = createWorker(runtime.sendock);
+const worker = createWorker(runtime.sendock, { concurrency: runtime.dispatchConcurrency });
 const hooks = runtime.sendock.webhookDispatch
   ? createWebhookWorker(runtime.sendock, { concurrency: runtime.concurrency })
   : null;
+const health = runtime.healthPort
+  ? createServer(async (req, res) => {
+      if (req.url !== "/ready") return res.writeHead(404).end();
+      const ready = worker.healthy() && (!hooks || hooks.healthy()) && (await runtime.ready());
+      res.writeHead(ready ? 200 : 503).end();
+    }).listen(runtime.healthPort, "127.0.0.1")
+  : null;
+
 onShutdown(async () => {
-  try {
-    await Promise.all([worker.close(), hooks?.close()]);
-  } finally {
-    await runtime.close();
-  }
+  health?.close();
+  await runtime.close(worker, hooks);
 });

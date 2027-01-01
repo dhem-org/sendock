@@ -2,10 +2,7 @@ import type { Logger, Queue as DispatchQueue } from "@sendock/core";
 import { Queue, Worker } from "bullmq";
 
 // The host owns the publisher. Each consumer gets dedicated BullMQ connections.
-export function bullQueue(
-  url: string,
-  logger?: Logger,
-): DispatchQueue & { close(): Promise<void> } {
+export function bullQueue(url: string, logger?: Logger) {
   return createQueue(url, "dispatch", "recipientId", logger);
 }
 export function webhookQueue(url: string, logger?: Logger) {
@@ -16,7 +13,7 @@ function createQueue(
   jobName: string,
   key: string,
   logger?: Logger,
-): DispatchQueue & { close(): Promise<void> } {
+): DispatchQueue & { close(): Promise<void>; ready(): Promise<boolean> } {
   const name = `sendock-${jobName}`;
   const publisher = new Queue<Record<string, string>>(name, {
     connection: { url, maxRetriesPerRequest: 1 },
@@ -30,7 +27,16 @@ function createQueue(
     }
   };
   publisher.on("error", report);
+  const consumers = new Set<Worker>();
   return {
+    async ready() {
+      if (!consumers.size || (await publisher.isPaused())) return false;
+      for (const worker of consumers) {
+        if (!worker.isRunning() || worker.isPaused() || (await worker.client).status !== "ready")
+          return false;
+      }
+      return true;
+    },
     async publish(ids) {
       await publisher.addBulk(
         ids.map((id) => ({
@@ -54,7 +60,13 @@ function createQueue(
         },
       );
       worker.on("error", report);
-      return { close: () => worker.close() };
+      consumers.add(worker);
+      return {
+        close: () => {
+          consumers.delete(worker);
+          return worker.close();
+        },
+      };
     },
     close: () => publisher.close(),
   };

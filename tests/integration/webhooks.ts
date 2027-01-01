@@ -257,7 +257,7 @@ export function webhookTests(stack: () => Awaited<ReturnType<typeof start>>) {
         expect((await service.webhooks.delivery(job.id, ctx)).status).toBe("succeeded");
         // Simulate a lost success acknowledgement in the producer.
         await stack().pool.query(
-          "UPDATE sendock.webhook_deliveries SET status='failed' WHERE id=$1",
+          "UPDATE sendock.webhook_deliveries SET status='failed',terminal_at=now() WHERE id=$1",
           [job.id],
         );
         await service.webhooks.replay(job.id, ctx);

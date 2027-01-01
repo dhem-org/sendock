@@ -1,0 +1,157 @@
+# Standalone single-host deployment, not an overlay. See docs/operations.md.
+name: sendock-production
+x-logging: &logging
+  driver: local
+  options: { max-size: 10m, max-file: "3" }
+x-app: &app
+  image: ${SENDOCK_IMAGE:-sendock:local}
+  init: true
+  read_only: true
+  tmpfs: ["/tmp:size=16m,noexec,nosuid,nodev"]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  stop_grace_period: 120s
+  mem_limit: ${SENDOCK_APP_MEMORY:-512m}
+  cpus: ${SENDOCK_APP_CPUS:-1.0}
+  pids_limit: 128
+  logging: *logging
+  networks: [default, data]
+x-db: &db
+  DATABASE_URL: postgres://sendock:${SENDOCK_DB_PASSWORD:?Set a random hex database password}@postgres:5432/sendock
+x-provider: &provider
+  <<: *db
+  SENDOCK_PROVIDER: ${SENDOCK_PROVIDER:-smtp}
+  SENDOCK_WEBHOOK_KEY: ${SENDOCK_WEBHOOK_KEY:-}
+  AWS_REGION:
+  SES_CONFIGURATION_SET:
+  SES_MAIL_FROM_LABEL:
+x-health: &health
+  interval: 10s
+  timeout: 4s
+  start_period: 10s
+  retries: 3
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    command: postgres -c log_parameter_max_length_on_error=0 -c log_min_error_statement=panic -c log_error_verbosity=terse
+    environment:
+      POSTGRES_DB: sendock
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a separate random admin password}
+      SENDOCK_DB_PASSWORD: ${SENDOCK_DB_PASSWORD:?Set a random hex database password}
+    volumes:
+      - database:/var/lib/postgresql/data
+      - ./docker/init.sql:/docker-entrypoint-initdb.d/sendock.sql:ro
+    networks: [data]
+    restart: unless-stopped
+    stop_grace_period: 120s
+    mem_limit: ${SENDOCK_DB_MEMORY:-1g}
+    cpus: ${SENDOCK_DB_CPUS:-2.0}
+    shm_size: 256m
+    logging: *logging
+    healthcheck:
+      <<: *health
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "sendock", "-d", "sendock"]
+  redis:
+    image: redis:7-alpine
+    command:
+      [
+        "redis-server",
+        "--maxmemory-policy",
+        "noeviction",
+        "--maxmemory",
+        "${SENDOCK_REDIS_MAXMEMORY:-128mb}",
+        "--save",
+        "",
+        "--appendonly",
+        "no",
+      ]
+    networks: [data]
+    restart: unless-stopped
+    mem_limit: ${SENDOCK_REDIS_MEMORY:-256m}
+    cpus: 1.0
+    logging: *logging
+    healthcheck:
+      <<: *health
+      test: ["CMD-SHELL", "redis-cli ping | grep -qx PONG"]
+  migrate:
+    <<: *app
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    environment:
+      <<: *db
+      SENDOCK_CONTENT_DAYS: ${SENDOCK_CONTENT_DAYS:-off}
+      SENDOCK_HISTORY_DAYS: ${SENDOCK_HISTORY_DAYS:-off}
+      SENDOCK_WEBHOOK_DAYS: ${SENDOCK_WEBHOOK_DAYS:-off}
+      SENDOCK_RETENTION_BATCH: ${SENDOCK_RETENTION_BATCH:-500}
+    depends_on:
+      postgres: { condition: service_healthy }
+    command: ["node", "apps/runtime/dist/migrate.js"]
+  server:
+    <<: *app
+    pull_policy: never
+    restart: unless-stopped
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    environment:
+      <<: *provider
+      SENDOCK_HOST: 0.0.0.0
+      SENDOCK_DASHBOARD: ${SENDOCK_DASHBOARD:-off}
+      SENDOCK_API_ORIGIN:
+      SENDOCK_UI_ORIGIN:
+      SENDOCK_TRUSTED_PROXIES:
+      SENDOCK_AUTH_SECRET:
+      SENDOCK_AUTH_FROM:
+      SENDOCK_AUTH_SMTP_HOST:
+      SENDOCK_AUTH_SMTP_PORT:
+      SENDOCK_AUTH_SMTP_USER:
+      SENDOCK_AUTH_SMTP_PASSWORD:
+      SENDOCK_REGISTRATION:
+      SENDOCK_ALLOW_ORG_CREATION:
+    ports: ["127.0.0.1:${API_HOST_PORT:-3000}:3000"]
+    healthcheck:
+      <<: *health
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/ready').then(r=>process.exit(r.ok?0:1))",
+        ]
+  worker:
+    <<: *app
+    pull_policy: never
+    restart: unless-stopped
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    command: ["node", "apps/worker/dist/index.js"]
+    environment:
+      <<: *provider
+      REDIS_URL: redis://redis:6379
+      SENDOCK_WORKER_HEALTH_PORT: 3001
+      SENDOCK_DISPATCH_CONCURRENCY: ${SENDOCK_DISPATCH_CONCURRENCY:-5}
+      SENDOCK_WEBHOOK_CONCURRENCY: ${SENDOCK_WEBHOOK_CONCURRENCY:-5}
+      SENDOCK_WEBHOOK_TIMEOUT_MS: ${SENDOCK_WEBHOOK_TIMEOUT_MS:-5000}
+      SENDOCK_WEBHOOK_ATTEMPTS: ${SENDOCK_WEBHOOK_ATTEMPTS:-8}
+      SMTP_HOST:
+      SMTP_PORT:
+      SMTP_USER:
+      SMTP_PASSWORD:
+      SES_TOPIC_ARN:
+      SES_QUEUE_URL:
+    healthcheck:
+      <<: *health
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3001/ready').then(r=>process.exit(r.ok?0:1))",
+        ]
+
+networks:
+  data: { internal: true }
+volumes:
+  database:

@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import type { Email, RecipientStatus } from "@sendock/contracts";
 import { type Database, SendockError } from "@sendock/core";
 import { and, eq } from "drizzle-orm";
+import { readMigrationFiles } from "drizzle-orm/migrator";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import type { Pool } from "pg";
@@ -14,11 +15,47 @@ import { webhookStore } from "./webhooks.js";
 import { usageStore, allowed, sendingState, checkQuota } from "./usage.js";
 import { dispatchStore } from "./dispatch.js";
 
+export { retentionBatch } from "./retention.js";
+
+const migrations = {
+  migrationsFolder: fileURLToPath(new URL("../migrations", import.meta.url)),
+  migrationsSchema: "sendock",
+};
+
+// Refuse a newer, modified or incomplete migration chain. Load files once per
+// runtime, never during library import or on each health probe.
+export function schemaCheck() {
+  const expected = readMigrationFiles(migrations);
+  return async (db: Pick<Pool, "query">, allowPending = false) => {
+    const { rows } = await db.query<{ hash: string; created_at: string }>(
+      "SELECT hash, created_at FROM sendock.__drizzle_migrations ORDER BY created_at",
+    );
+    if (
+      (!allowPending && rows.length !== expected.length) ||
+      rows.some(
+        (row, i) =>
+          row.hash !== expected[i]?.hash || Number(row.created_at) !== expected[i]?.folderMillis,
+      )
+    )
+      throw new Error("Incompatible migration history");
+  };
+}
+
 export async function migrateDatabase(pool: Pool) {
-  await migrate(drizzle(pool), {
-    migrationsFolder: fileURLToPath(new URL("../migrations", import.meta.url)),
-    migrationsSchema: "sendock",
-  });
+  const check = schemaCheck();
+  const client = await pool.connect();
+  try {
+    // Drizzle reads the latest migration before starting its transaction.
+    await client.query("SELECT pg_advisory_lock(hashtext('sendock.migrate'))");
+    const { rows } = await client.query(
+      "SELECT to_regclass('sendock.__drizzle_migrations') AS ledger",
+    );
+    if (rows[0].ledger) await check(client, true);
+    await migrate(drizzle(client), migrations);
+    await check(client);
+  } finally {
+    client.release(true); // Drop the session and its advisory lock, even after a failed migration.
+  }
 }
 
 function overall(first: RecipientStatus, states: RecipientStatus[]): Email["status"] {

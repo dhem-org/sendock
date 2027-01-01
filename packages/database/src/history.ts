@@ -1,6 +1,6 @@
 import type { Email, RecipientStatus, Suppression } from "@sendock/contracts";
 import { type HistoryStore, SendockError } from "@sendock/core";
-import { and, asc, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { emails, events, outbox, recipients, suppressions as s } from "./schema.js";
 import { enforceReputation, reputationGuard } from "./usage.js";
@@ -171,20 +171,23 @@ export function historyStore(db: NodePgDatabase): HistoryStore {
         .from(emails)
         .innerJoin(recipients, eq(recipients.emailId, emails.id))
         .innerJoin(events, eq(events.recipientId, recipients.id))
-        .where(and(owned, gt(events.id, cursor.id)))
+        .where(and(owned, isNotNull(events.createdAt), gt(events.id, cursor.id)))
         .orderBy(events.id)
         .limit(limit + 1);
-      return rows.map(({ event: e }) => ({
-        id: e.publicId,
-        recipientId: e.recipientId,
-        status: e.status,
-        attempt: e.attempt,
-        source: e.providerEventId ? "provider" : "sendock",
-        reason: e.reason,
-        messageId: e.messageId,
-        recordedAt: e.createdAt.toISOString(),
-        occurredAt: (e.occurredAt ?? e.createdAt).toISOString(),
-      }));
+      return rows.map(({ event: e }) => {
+        if (!e.createdAt || !e.publicId) throw new Error("Missing event details");
+        return {
+          id: e.publicId,
+          recipientId: e.recipientId,
+          status: e.status,
+          attempt: e.attempt,
+          source: e.providerEventId ? "provider" : "sendock",
+          reason: e.reason,
+          messageId: e.messageId,
+          recordedAt: e.createdAt.toISOString(),
+          occurredAt: (e.occurredAt ?? e.createdAt).toISOString(),
+        };
+      });
     },
     async ingest(event) {
       return db.transaction(async (tx) => {

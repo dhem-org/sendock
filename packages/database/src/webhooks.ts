@@ -219,6 +219,7 @@ export function webhookStore(db: NodePgDatabase): WebhookStore {
           .set({
             replays: row.delivery.replays + 1,
             cycleAttempts: 0,
+            terminalAt: null,
             runAt: sql`now()`,
             relayAt: sql`now()`,
             status: "pending",
