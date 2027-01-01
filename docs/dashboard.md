@@ -110,6 +110,7 @@ Use `bunx playwright install chromium` (or set `CHROMIUM_PATH` to an existing br
 
 For visual review set `SENDOCK_SCREENSHOTS` to a private temporary directory; only fixture data is intended for capture. Do not enable traces on real credentials.
 
+<!-- repo-only:start -->
 ### Dashboard design conventions
 
 - Use `Page` for the page title, optional description and primary action. Use `Panel` for titled sections, with `.panel-body.stack` for padded content or a list for full-width rows. Use `Empty`, `ErrorState` and `Loading` for alternate states.
@@ -118,9 +119,14 @@ For visual review set `SENDOCK_SCREENSHOTS` to a private temporary directory; on
 - Wrap data tables in `.panel.table-wrap`. Records stack at 740px or less of available page width, not viewport width. Use `.stack-table`, a row header, `data-label` matching each data column heading and an optional `.table-action`. Keep the table caption and column headers.
 - Review both themes at 1280px, 820px, 390px and 320px with the browser fixtures above. Check the drawer, keyboard focus, wrapped values and primary actions.
 
+<!-- repo-only:end -->
+
 ## Embedded and managed identity
 
+<!-- repo-only:start -->
 For embedding, keep the developer adapter and mount [the optional dashboard adapter](embedding.md#dashboard-and-developer-credentials) separately. The private [dashboard OpenAPI contract](dashboard.openapi.json) describes Sendock-owned routes, **not** Better Auth, the Logto provider, or the [developer API](openapi.json).
+
+<!-- repo-only:end -->
 
 Managed installations can select `logto` and set `LOGTO_ENDPOINT`, `LOGTO_APP_ID`, `LOGTO_RESOURCE` (defaults to `https://api.dhem.io`) and `LOGTO_SCOPES` (required, space-separated). Register `${SENDOCK_UI_ORIGIN}/callback` and post-logout `${SENDOCK_UI_ORIGIN}/`. Use the [official React SDK](https://docs.logto.io/quick-starts/react) with an SPA client and API resource. Configure required application scopes explicitly, e.g. the existing `access:dhem-api` plus a separately provisioned Sendock scope. No scope is an organization grant.
 

@@ -86,6 +86,8 @@ Stop the example with Ctrl-C and the stack with `docker compose down`. The Postg
 
 ## Development and reference
 
+Run `bun run docs:dev` for the [public documentation site](apps/docs/README.md) at `/docs/`. `bun run docs:build` checks the static build, examples and internal links.
+
 - [Local development and embedding](docs/embedding.md) — run from source, configure adapters and shut down safely.
 - [API and delivery behavior](docs/delivery.md) — validation, tenant boundaries, retries and reconciliation.
 - [SES installation](docs/ses.md) — optional AWS roles, DNS and private feedback via SNS → SQS. The default stack needs no AWS account.

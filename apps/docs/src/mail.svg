@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 240" fill="none">
+  <title>Envelope with a check mark</title>
+  <defs>
+    <pattern id="dots" width="14" height="14" patternUnits="userSpaceOnUse"><circle cx="1.5" cy="1.5" r="1.1" fill="#41998b" opacity=".38"/></pattern>
+    <radialGradient id="fade"><stop stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient>
+    <mask id="mask"><ellipse cx="180" cy="120" rx="180" ry="120" fill="url(#fade)"/></mask>
+    <linearGradient id="front" x2=".7" y2="1"><stop stop-color="#70edd1"/><stop offset="1" stop-color="#12ad95"/></linearGradient>
+    <linearGradient id="paper" x2="0" y2="1"><stop stop-color="white"/><stop offset="1" stop-color="#c1f6e8"/></linearGradient>
+  </defs>
+  <path fill="url(#dots)" mask="url(#mask)" d="M0 0H360V240H0z"/>
+  <g stroke="#139582" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M14 151c44 36 121 14 80-24-22-17-46 24 7 34C238 200 344 69 297 56c-19-6-17 31 18 8l21-17" stroke-dasharray="4 6"/>
+    <g transform="rotate(-10 187 129)">
+      <path d="M115 93l69-47q6-4 12 0l68 47v90q0 9-9 9H124q-9 0-9-9z" fill="#086a61" transform="translate(-3 5)"/>
+      <path d="M115 93l69-47q6-4 12 0l68 47v90q0 9-9 9H124q-9 0-9-9z" fill="#118f7f"/>
+      <rect x="132" y="54" width="115" height="115" rx="8" fill="url(#paper)"/>
+      <path stroke="#88d3c4" stroke-width="4" d="M151 78h34m-34 13h77m-77 13h59"/>
+      <path d="M115 93l75 56 74-56v90q0 9-9 9H124q-9 0-9-9z" fill="url(#front)"/>
+      <path d="M116 187l66-49q8-6 16 0l65 49q-3 5-8 5H124q-6 0-8-5z" fill="url(#front)"/>
+      <path d="M122 186l61-45q7-5 14 0l61 45" stroke="#a8ffeb" opacity=".8"/>
+    </g>
+    <circle cx="257" cy="164" r="21" fill="#057969" stroke="#d5fff3" stroke-width="3"/>
+    <path d="M247 164l7 7 13-14" stroke="white" stroke-width="3.5"/>
+    <path d="M89 55v14m-7-7h14m187 41v10m-5-5h10M73 192v8m-4-4h8"/>
+    <circle cx="313" cy="141" r="3"/><circle cx="120" cy="38" r="3"/>
+  </g>
+</svg>

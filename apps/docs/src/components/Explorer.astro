@@ -1,0 +1,45 @@
+---
+const { config } = Astro.props;
+const editable = Object.keys(config.schema.properties).length > 0;
+---
+<section class="explorer" data-pagefind-ignore>
+  <p>Simulation only. No network requests, credentials or delivery. Use fictitious data. Checks JSON shape, not permissions, DNS or server state.</p>
+  {editable && <>
+    <label for="payload">Request JSON · parameters at the top level, payload under <code>body</code></label>
+    <textarea id="payload" autocomplete="off" autocapitalize="off" spellcheck="false" rows={Math.min(14,JSON.stringify(config.data,null,2).split("\n").length)}>{JSON.stringify(config.data,null,2)}</textarea>
+  </>}
+  <button type="button" data-config={JSON.stringify(config)}>Simulate request</button>
+  {editable && <button type="button" data-reset>Reset</button>}
+  <pre aria-live="polite" hidden></pre>
+</section>
+
+<script>
+  import { Validator } from "@cfworker/json-schema";
+
+  const root = document.querySelector<HTMLElement>(".explorer")!;
+  const submit = root.querySelector<HTMLButtonElement>("[data-config]")!;
+  const input = root.querySelector("textarea");
+  const output = root.querySelector("pre")!;
+  const {schema,status,result} = JSON.parse(submit.dataset.config!);
+  const validator = new Validator(schema,{draft:"2020-12",formatAssertions:true});
+  function reset(){
+    if(input) input.value=input.defaultValue;
+    output.hidden=true;
+    output.textContent="";
+  }
+  root.querySelector("[data-reset]")?.addEventListener("click",reset);
+  window.addEventListener("pagehide", reset);
+  input?.addEventListener("input",()=>{output.hidden=true;});
+  submit.addEventListener("click",()=>{
+    output.hidden=false;
+    try{
+      const validation=validator.validate(JSON.parse(input?.value??"{}"));
+      // Don't echo user input, including in parse/validation failures.
+      output.textContent=validation.valid
+        ? "Mock HTTP "+status+" · fixed example\n"+(JSON.stringify(result,null,2)??"No content")
+        : "Request does not match the schema. Check field names, types and required values.";
+    }catch{
+      output.textContent="Invalid JSON. Check quotes, commas and brackets.";
+    }
+  });
+</script>
