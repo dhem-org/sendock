@@ -40,3 +40,16 @@ Sendock is one transactional email API for standalone Node.js and embedded Expre
 - [Webhooks](docs/webhooks.md): same base64 32-byte `SENDOCK_WEBHOOK_KEY` on API/worker. Never expose ciphertext or log destinations. Preserve raw payload and stable event UUID on replay; fence completions by attempt. Resolve and pin public HTTPS addresses on every attempt, no redirects. Only explicitly injected exact loopback fixtures in tests; no external webhook traffic.
 - Lock outbox before recipient. Commit attempt UUID **before** provider I/O outside the transaction. SES SDK maxAttempts must be 1. Retry only known non-acceptance. Expired or ambiguous handoffs remain `unknown` until evidence arrives. Submission ≠ recipient-server acceptance ≠ inbox.
 - `ingest` is trusted internal input only. Require dedicated SNS → SQS with restrictive AWS source policies, not just matching JSON. Match committed attempt, destination and provider ID; derive org from storage. Deduplicate, append history and apply blocks in one transaction before acknowledgement. Provider delays never enqueue retries. Update [delivery](docs/delivery.md), executable examples and [agent index](docs/llms.txt) with behavior changes.
+
+## Execution efficiency
+
+- Read only files relevant to the current task.
+- Do not repeatedly inspect the entire repository or roadmap.
+- Do not research established decisions unless necessary.
+- Prefer targeted tests during development.
+- Run full relevant regression checks once before completion.
+- Limit browser screenshots to meaningful verification.
+- Avoid unnecessary subagents and repeated code reviews.
+- Implement directly unless a material decision requires approval.
+- Keep progress updates brief and final reports under 150 words.
+- Maintain .ignore/sendock.md as concise milestone checkpoints.
