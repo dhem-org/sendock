@@ -53,3 +53,10 @@ Sendock is one transactional email API for standalone Node.js and embedded Expre
 - Implement directly unless a material decision requires approval.
 - Keep progress updates brief and final reports under 150 words.
 - Maintain .ignore/sendock.md as concise milestone checkpoints.
+
+Follow existing architecture. Read only relevant files.
+Work on a feature branch. Implement directly without lengthy planning.
+Reuse existing code. No unrelated refactoring or speculative features.
+Run relevant checks and targeted tests. Update affected documentation,
+AGENTS.md when conventions change, and the local milestone tracker.
+No commits, pushes or deployments. Keep reports consize/effective.
