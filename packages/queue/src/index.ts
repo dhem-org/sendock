@@ -2,20 +2,25 @@ import type { Logger, Queue as DispatchQueue } from "@sendock/core";
 import { Queue, Worker } from "bullmq";
 
 // The host owns the publisher. Each consumer gets dedicated BullMQ connections.
-export function bullQueue(url: string, logger?: Logger) {
-  return createQueue(url, "dispatch", "recipientId", logger);
+export type QueueOptions = { prefix?: string };
+export function bullQueue(url: string, logger?: Logger, options?: QueueOptions) {
+  return createQueue(url, "dispatch", "recipientId", logger, options);
 }
-export function webhookQueue(url: string, logger?: Logger) {
-  return createQueue(url, "webhooks", "deliveryId", logger);
+export function webhookQueue(url: string, logger?: Logger, options?: QueueOptions) {
+  return createQueue(url, "webhooks", "deliveryId", logger, options);
 }
 function createQueue(
   url: string,
   jobName: string,
   key: string,
   logger?: Logger,
+  { prefix = "bull" }: QueueOptions = {},
 ): DispatchQueue & { close(): Promise<void>; ready(): Promise<boolean> } {
+  // Use BullMQ's namespace on both sides, never ioredis keyPrefix.
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(prefix)) throw new Error("Invalid queue prefix");
   const name = `sendock-${jobName}`;
   const publisher = new Queue<Record<string, string>>(name, {
+    prefix,
     connection: { url, maxRetriesPerRequest: 1 },
     defaultJobOptions: { removeOnComplete: true, removeOnFail: true },
   });
@@ -55,6 +60,7 @@ function createQueue(
           return process(id);
         },
         {
+          prefix,
           connection: { url, maxRetriesPerRequest: null },
           concurrency,
         },
