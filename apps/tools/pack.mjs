@@ -10,12 +10,14 @@ for (const tool of ["cli", "mcp"]) {
   mkdirSync(dir, { recursive: true });
   const manifest = JSON.parse(readFileSync(`${tool}/package.json`, "utf8"));
   const entry = `${dir}/${tool}.js`;
+  copyFileSync("LICENSE", `${dir}/LICENSE`);
   if (tool === "cli") {
     execFileSync("bun", ["build", "dist/cli.js", "--target=node", "--outfile", entry]);
     copyFileSync("../../sdk/node/LICENSE", `${dir}/SDK-LICENSE`);
   } else {
     for (const name of ["mcp.js", "guides.json", "openapi.json"])
       copyFileSync(`dist/${name}`, `${dir}/${name}`);
+    copyFileSync("../../docs/LICENSE", `${dir}/DOCS-LICENSE`);
     manifest.dependencies = {
       "@modelcontextprotocol/sdk": dependencies["@modelcontextprotocol/sdk"],
       zod: dependencies.zod,

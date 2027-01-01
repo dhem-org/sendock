@@ -30,12 +30,15 @@ try {
     const files = execFileSync("tar", ["tzf", archive], { encoding: "utf8" }).trim().split("\n");
     assert.deepEqual(
       files.sort(),
-      ["package.json", "README.md", ...manifest.files].map((name) => `package/${name}`).sort(),
+      ["package.json", "README.md", "LICENSE", ...manifest.files]
+        .map((name) => `package/${name}`)
+        .sort(),
     );
     execFileSync("npm", ["install", "--ignore-scripts", "--no-audit", "--no-fund", archive], {
       cwd,
     });
     const installed = join(cwd, "node_modules", manifest.name);
+    assert.equal(read(`${installed}/LICENSE`), read("apps/tools/LICENSE"));
     const bin = join(cwd, "node_modules/.bin", Object.keys(manifest.bin)[0]);
     const run = (args, input = "") =>
       execFileSync(bin, args, {
@@ -50,6 +53,7 @@ try {
       assert.equal(JSON.parse(run(["config", "--json"])).keyConfigured, false);
       continue;
     }
+    assert.equal(read(`${installed}/DOCS-LICENSE`), read("docs/LICENSE"));
     assert.equal(read(`${installed}/openapi.json`), read("apps/docs/dist/openapi.json"));
     const snapshot = JSON.parse(read(`${installed}/guides.json`));
     assert.deepEqual(

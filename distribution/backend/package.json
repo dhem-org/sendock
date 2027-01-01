@@ -1,0 +1,19 @@
+{
+  "name": "@sendock/backend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Sendock native transactional email backend for Express 5 and Node.js",
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dhem-org/sendock.git",
+    "directory": "distribution/backend"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "types": "./core/dist/index.d.ts",
+  "peerDependencies": {},
+  "peerDependenciesMeta": {}
+}

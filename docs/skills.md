@@ -1,6 +1,6 @@
 # Agent skills
 
-The Sendock skill teaches an agent how to integrate email, interpret delivery states and verify webhooks. It is a single Markdown file. It works without the [MCP server](agents.md), CLI, credentials or a Sendock checkout.
+The Sendock skill teaches an agent how to integrate email, interpret delivery states and verify webhooks. The Markdown skill is MIT licensed. Keep its accompanying `LICENSE` when copying it. It works without the [MCP server](agents.md), CLI, credentials or a Sendock checkout.
 
 ## Install from source
 
@@ -82,7 +82,7 @@ Append the same `-a` option for a specific agent.
 
 ## Manual and offline setup
 
-Obtain the [skill file](../skills/sendock/SKILL.md) from a trusted source or teammate. Save it as `.agents/skills/sendock/SKILL.md` in the target project, or `.claude/skills/sendock/SKILL.md` for Claude Code. Do not overwrite an existing skill. For a client with no skill loader, attach the file to the conversation. For exact schemas supply matching [offline documentation](machine-readable.md).
+Obtain the [skill file](../skills/sendock/SKILL.md) from a trusted source or teammate. Copy its [MIT notice](../skills/sendock/LICENSE) into the same directory. Save the skill as `.agents/skills/sendock/SKILL.md` in the target project, or `.claude/skills/sendock/SKILL.md` for Claude Code. Do not overwrite an existing skill. For a client with no skill loader, attach the file to the conversation. For exact schemas supply matching [offline documentation](machine-readable.md).
 
 ## Verify, update or remove
 

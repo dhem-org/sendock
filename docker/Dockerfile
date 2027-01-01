@@ -9,7 +9,7 @@ RUN bun install --frozen-lockfile && bun run build && \
     rm -rf node_modules */*/node_modules && \
     bun install --frozen-lockfile --production --filter @sendock/server --filter @sendock/worker-app && \
     mkdir /runtime && \
-    cp -a --parents node_modules apps/dashboard/dist packages/database/migrations \
+    cp -a --parents LICENSE node_modules apps/dashboard/dist packages/database/migrations \
       packages/*/dist packages/*/package.json packages/*/node_modules \
       apps/server/dist apps/runtime/dist apps/worker/dist \
       apps/server/package.json apps/runtime/package.json apps/worker/package.json \

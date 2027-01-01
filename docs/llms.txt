@@ -4,6 +4,7 @@
 
 ## Start here
 
+- [Licensing FAQ](licensing.md): component terms, hosting and native embedding
 - [Local CLI](cli.md): configuration, Compose diagnostics, test mail, delivery and webhooks
 - [MCP server](agents.md): offline documentation over stdio
 - [Agent skills](skills.md): standalone installation and agent selection

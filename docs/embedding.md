@@ -1,10 +1,42 @@
 # Embed Sendock or develop locally
 
-Use Node.js 24, Bun 1.4.5 and Docker Compose v2 or newer. The workspaces export built ESM and declarations; build before importing them. These examples run from the repository root, not npm.
+Use Node.js 24 and ESM. Bun 1.4.5 can also install the archive and run the HTTP mount; use Node for production unless you have tested your complete stack on Bun. Review [licensing](licensing.md) before integrating. For an independent HTTP client use the MIT [sendock SDK](sdk-node.md) instead.
+
+## Install in another project
+
+One package, `@sendock/backend`, contains the native API, contracts, adapters, workers and SQL migrations. No other Sendock package, private registry or checkout is needed at runtime. Build from the Sendock repository root with Bun, Node and npm:
+
+```sh
+bun install --frozen-lockfile
+bun run backend:pack
+# Or rebuild and verify two disposable external installations:
+bun run backend:check
+```
+
+Copy `distribution/backend/dist/sendock-backend-0.1.0.tgz` into your application's `vendor/`. From that project's root, choose **one** package manager:
+
+```sh
+npm install --save-exact ./vendor/sendock-backend-0.1.0.tgz express@5.3.0 pg@8.23.1
+# or
+bun add --exact ./vendor/sendock-backend-0.1.0.tgz express@5.3.0 pg@8.23.1
+```
+
+Keep the immutable archive at that relative path with your manifest and lockfile. Record the source revision and verify the archive checksum in CI. Use `npm ci` or `bun install --frozen-lockfile` with the same toolchain. Registry access or a populated cache is required for third-party dependencies. Repack after changes; use a new version and refresh the lock for each release rather than overwriting a pinned archive. Do not install individual private workspaces or the packaging directory.
+
+The root exports core. Subpaths include `/contracts`, `/database`, `/express`, `/dashboard-api`, `/queue`, `/worker`, `/provider-smtp`, `/provider-ses` and `/provider-ses/feedback`. SES users should install the optional peers `@aws-sdk/client-sesv2@3.1200.0` and `@aws-sdk/client-sqs@3.1200.0`. The standalone runtime, account service and dashboard SPA are separate. Keep the package external to application bundlers so SQL assets stay beside the database module.
+
+Run a separate migration task on your configured host pool before starting intake or workers:
+
+```ts
+import { migrateDatabase } from "@sendock/backend/database";
+await migrateDatabase(pool);
+```
+
+Close a task-only pool afterwards. Follow [operations](operations.md) for upgrades and [administrator bootstrap](api-keys.md) for credentials. Use the same release for workers and API.
 
 ## Run the processes from source
 
-Use this instead of starting the full stack, or stop the Compose API and worker first. Use only a disposable local database and Mailpit.
+From the repository root with Docker Compose v2 or newer, use this instead of starting the full stack, or stop the Compose API and worker first. Use only a disposable local database and Mailpit.
 
 ```sh
 bun install --frozen-lockfile
@@ -25,9 +57,9 @@ This watches TypeScript, the API (default `SENDOCK_HOST=127.0.0.1`, `PORT=3000`)
 The [executable example](../examples/embedded/src/index.ts) listens on loopback port 3001 by default. For an existing app with a host-owned node-postgres pool:
 
 ```ts
-import { createSendock } from "@sendock/core";
-import { postgresDatabase } from "@sendock/database";
-import { expressAdapter } from "@sendock/express";
+import { createSendock } from "@sendock/backend";
+import { postgresDatabase } from "@sendock/backend/database";
+import { expressAdapter } from "@sendock/backend/express";
 
 const database = postgresDatabase(pool);
 const sendock = createSendock({ database });
@@ -43,10 +75,10 @@ By default each request looks up the bearer token's SHA-256 digest. To integrate
 Keep the bearer API for developer keys. For the optional UI, see the [dashboard setup](dashboard.md) and [host integration example](https://github.com/dhem-org/sendock/blob/main/docs/embedding.md#dashboard-and-developer-credentials).
 
 <!-- repo-only:start -->
-To use the [Sendock dashboard](dashboard.md) with an existing product login, add the optional `@sendock/dashboard-api` workspace. Mount it before global body parsers, after the host's session middleware. This example assumes a same-origin host and an existing `pool`. `readVerifiedSession` and `sendAccountMail` are **host implementations**, not Sendock dependencies.
+To use the [Sendock dashboard](dashboard.md) with an existing product login, import the optional `@sendock/backend/dashboard-api` adapter. Mount it before global body parsers, after the host's session middleware. This example assumes a same-origin host and an existing `pool`. `readVerifiedSession` and `sendAccountMail` are **host implementations**, not Sendock dependencies.
 
 ```ts
-import { dashboardAdapter, teams } from "@sendock/dashboard-api";
+import { dashboardAdapter, teams } from "@sendock/backend/dashboard-api";
 
 const uiOrigin = "https://app.example.org";
 const http = { database: postgresDatabase(pool) }; // share DNS, provider and deny-only policy options too
@@ -107,12 +139,12 @@ This example assumes a controlled fixture or host resolver. Default lookups use 
 
 ## Embed SES instead of SMTP
 
-Only the SES host needs the optional provider package. Use the same settings and database for API and worker. For a separate HTTP process use `createSendock({database, providerDomains: ses.domains})` with the management role; no queue or feedback reader is needed there. The following uses a host-owned queue and database and assumes [AWS setup](ses.md) is complete:
+Only the SES host needs the optional AWS peers. Use the same settings and database for API and worker. For a separate HTTP process use `createSendock({database, providerDomains: ses.domains})` with the management role; no queue or feedback reader is needed there. The following uses a host-owned queue and database and assumes [AWS setup](ses.md) is complete:
 
 ```ts
-import { sesProvider } from "@sendock/provider-ses";
-import { startFeedback } from "@sendock/provider-ses/feedback";
-import { createWorker } from "@sendock/worker";
+import { sesProvider } from "@sendock/backend/provider-ses";
+import { startFeedback } from "@sendock/backend/provider-ses/feedback";
+import { createWorker } from "@sendock/backend/worker";
 
 const settings = { region: "us-east-1", configurationSet: "receipts" };
 const ses = sesProvider(settings);
@@ -133,11 +165,11 @@ Inject an SDK v3 `SESv2Client` with matching Region and `maxAttempts: 1` as `ses
 Reuse the Compose worker or build a separate process with its own pool and validated configuration:
 
 ```ts
-import { createSendock } from "@sendock/core";
-import { postgresDatabase } from "@sendock/database";
-import { smtpProvider } from "@sendock/provider-smtp";
-import { bullQueue } from "@sendock/queue";
-import { createWorker } from "@sendock/worker";
+import { createSendock } from "@sendock/backend";
+import { postgresDatabase } from "@sendock/backend/database";
+import { smtpProvider } from "@sendock/backend/provider-smtp";
+import { bullQueue } from "@sendock/backend/queue";
+import { createWorker } from "@sendock/backend/worker";
 
 const queue = bullQueue("redis://127.0.0.1:56379");
 const worker = createWorker(
@@ -165,8 +197,8 @@ Use a dedicated Redis database per Sendock installation. The dispatch and webhoo
 [Policy CLI and semantics](usage.md). Keep limits in PostgreSQL so every HTTP mount and worker sees the same settings. From an authenticated **operator process**, not a public request handler:
 
 ```ts
-import { createSendock } from "@sendock/core";
-import { postgresDatabase } from "@sendock/database";
+import { createSendock } from "@sendock/backend";
+import { postgresDatabase } from "@sendock/backend/database";
 import { Pool } from "pg";
 
 const { DATABASE_URL, ORG_ID } = process.env;
@@ -200,9 +232,9 @@ The optional `sendingRule({organizationId,from,to})` is an additional deny-only 
 For HTTP only, pass `createSendock({ database, webhooks: { encryptionKey } })`. Reads, disable and delete work without a key. Use a separate queue and worker for [customer notifications](webhooks.md), even inside an existing worker process:
 
 ```ts
-import { createSendock } from "@sendock/core";
-import { webhookQueue } from "@sendock/queue";
-import { createWebhookWorker } from "@sendock/worker";
+import { createSendock } from "@sendock/backend";
+import { webhookQueue } from "@sendock/backend/queue";
+import { createWebhookWorker } from "@sendock/backend/worker";
 
 // database and encryptionKey are host-owned, as above
 const publisher = webhookQueue("redis://127.0.0.1:56379");

@@ -21,7 +21,12 @@ Sendock is one transactional email API for standalone Node.js and embedded Expre
 - `packages/database`: caller-owned pg Pool. Keep Drizzle mappings, reviewed SQL in `migrations/` and journal aligned. Append migrations; never push a schema or edit an applied migration. Only use the `sendock` schema.
 - `packages/queue` owns BullMQ connections. Use dedicated noeviction Redis per installation. Only recipient IDs enter `sendock-dispatch`, only delivery IDs enter `sendock-webhooks`. `packages/worker` runs independent `createWorker` and `createWebhookWorker` relays/consumers. `apps/runtime` owns standalone config and CLI tasks. Close workers and feedback pollers before publishers, clients and pools.
 - SMTP/Mailpit is default. `packages/provider-ses` is optional, dynamically loaded by runtime. Implement `Provider.send` per recipient; keep control-plane calls in `ProviderDomains.inspect`, not dispatch. Align provider policies across API and worker. Provision only with fresh proof and explicit authority; never overwrite existing identities. See [SES setup](docs/ses.md).
-- `apps/tools`: [CLI](docs/cli.md) uses the Node SDK and environment credentials only. Keep [MCP](docs/agents.md) read-only and offline: stdio, public guide snapshots and developer OpenAPI only. Run `bun run tools:pack` for local archives, `bun run docs:build` then `bun run tools:check` for isolated install and freshness tests. Keep packages private pending licensing and release approval. Update `skills/sendock/SKILL.md` with tool changes.
+- `apps/tools`: [CLI](docs/cli.md) uses the Node SDK and environment credentials only. Keep [MCP](docs/agents.md) read-only and offline: stdio, public guide snapshots and developer OpenAPI only. Run `bun run tools:pack` for local archives, `bun run docs:build` then `bun run tools:check` for isolated install and freshness tests. Keep release gates in place. Ship MIT notices and separate CC BY 4.0 terms for MCP snapshots. Update `skills/sendock/SKILL.md` with tool changes.
+
+## Licensing and distribution
+
+- Follow [component licenses](docs/licensing.md) and [contribution review](CONTRIBUTING.md). Keep proprietary Cloud code and commercial permissions outside the repository. Do not publish or remove private flags without approval.
+- `distribution/backend` stages one AGPL-3.0-only ESM archive, not another workspace. Run `bun run backend:pack` or `bun run backend:check` (isolated npm/Node and Bun installs). Maintain the module allowlist, exports, declarations, optional peers and migration assets together. Reserve `sendock` for the MIT client.
 
 ## Public documentation
 
