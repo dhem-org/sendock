@@ -6,6 +6,7 @@ import { migrateDatabase, postgresDatabase } from "@sendock/database";
 import { bullQueue } from "@sendock/queue";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { webhookTests } from "./webhooks.js";
+import { retentionTests } from "./retention.js";
 import { usageTests } from "./usage.js";
 import { feedbackTests } from "./feedback.js";
 import { managementTests } from "./management.js";
@@ -304,6 +305,7 @@ it("serializes duplicate claims and bounds safe retries independently per recipi
   }
 }, 60000);
 
+retentionTests(() => stack);
 managementTests(() => stack);
 feedbackTests(() => stack);
 usageTests(() => stack);

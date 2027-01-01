@@ -4,6 +4,7 @@ import { smtpProvider } from "@sendock/provider-smtp";
 import { bullQueue, webhookQueue } from "@sendock/queue";
 import { Pool } from "pg";
 import { z } from "zod";
+import { observations, readiness } from "./operations.js";
 
 export const logger: Logger = {
   error: (event) => console.error(JSON.stringify({ level: "error", event })),
@@ -14,6 +15,8 @@ const providerConfig = z.object({ SENDOCK_PROVIDER: z.enum(["smtp", "ses"]).defa
 const smtp = z.object({
   SMTP_HOST: z.string().regex(/^[a-z0-9.-]+$/i),
   SMTP_PORT: port,
+  SMTP_USER: z.string().optional(),
+  SMTP_PASSWORD: z.string().optional(),
 });
 function config<T>(schema: z.ZodType<T>) {
   const parsed = schema.safeParse(process.env);
@@ -78,7 +81,9 @@ export async function apiRuntime() {
   );
   const ses = await sesRuntime();
   const pool = connect(env.DATABASE_URL);
+  const stats = observations();
   const http = {
+    metrics: stats.metrics,
     database: postgresDatabase(pool),
     logger,
     ...(settings ? { webhooks: settings } : {}),
@@ -87,10 +92,12 @@ export async function apiRuntime() {
   return {
     pool,
     http,
+    ready: readiness(pool),
     sendock: createSendock(http),
     port: env.PORT,
     host: env.SENDOCK_HOST,
     close: () => {
+      stats.close();
       ses?.provider.close();
       return pool.end();
     },
@@ -100,26 +107,50 @@ export async function apiRuntime() {
 export async function workerRuntime() {
   const { settings, concurrency } = webhookSettings();
   const env = config(
-    database.extend({ REDIS_URL: z.url({ protocol: /^rediss?$/, hostname: /.+/ }) }),
+    database.extend({
+      REDIS_URL: z.url({ protocol: /^rediss?$/, hostname: /.+/ }),
+      SENDOCK_WORKER_HEALTH_PORT: port.optional(),
+      SENDOCK_DISPATCH_CONCURRENCY: z.coerce.number().int().min(1).max(100).default(5),
+    }),
   );
   const ses = await sesRuntime();
   function smtpDelivery() {
-    const { SMTP_HOST: host, SMTP_PORT: port } = config(smtp);
-    return smtpProvider({ host, port });
+    const { SMTP_HOST: host, SMTP_PORT: port, SMTP_USER: user, SMTP_PASSWORD: pass } = config(smtp);
+    if (!!user !== !!pass) throw new Error("Configure both SMTP_USER and SMTP_PASSWORD");
+    return smtpProvider({
+      host,
+      port,
+      secure: port === 465,
+      requireTLS: process.env.NODE_ENV === "production" || !!user,
+      ...(user && pass ? { auth: { user, pass } } : {}),
+    });
   }
   const provider = ses?.provider ?? smtpDelivery();
   const pool = connect(env.DATABASE_URL);
+  // Do not start consumers or the privileged feedback poller against an old schema.
+  if (!(await readiness(pool)())) {
+    await pool.end();
+    ses?.provider.close();
+    throw new Error("Worker database not ready");
+  }
+  const stats = observations();
   const queue = bullQueue(env.REDIS_URL, logger);
   const hooks = settings ? webhookQueue(env.REDIS_URL, logger) : null;
-  let feedback: { close(): Promise<void> } | undefined;
-  async function close() {
+  type Resource = { close(): Promise<void> } | null | undefined;
+  let feedback: Resource;
+  async function drain(...resources: Resource[]) {
+    const results = await Promise.allSettled(resources.map(async (resource) => resource?.close()));
+    if (results.some((r) => r.status === "rejected")) throw new Error("Worker shutdown failed");
+  }
+  async function close(...workers: Resource[]) {
     try {
-      await feedback?.close();
+      await drain(feedback, ...workers);
     } finally {
       ses?.provider.close();
       try {
-        await Promise.all([queue.close(), hooks?.close()]);
+        await drain(queue, hooks);
       } finally {
+        stats.close();
         await pool.end();
       }
     }
@@ -129,6 +160,7 @@ export async function workerRuntime() {
       database: postgresDatabase(pool),
       queue,
       provider,
+      metrics: stats.metrics,
       logger,
       ...(settings && hooks ? { webhooks: { ...settings, queue: hooks } } : {}),
     });
@@ -143,7 +175,14 @@ export async function workerRuntime() {
         sendock.report,
       );
     }
-    return { sendock, close, concurrency };
+    return {
+      sendock,
+      close,
+      concurrency,
+      dispatchConcurrency: env.SENDOCK_DISPATCH_CONCURRENCY,
+      healthPort: env.SENDOCK_WORKER_HEALTH_PORT,
+      ready: readiness(pool, hooks ? [queue, hooks] : [queue]),
+    };
   } catch (error) {
     await close();
     throw error;
@@ -185,8 +224,15 @@ export function onShutdown(close: () => Promise<void>) {
   const stop = async () => {
     if (stopping) return;
     stopping = true;
+    console.log(JSON.stringify({ event: "draining" }));
+    // Leave headroom before Compose sends SIGKILL. Keep this armed for leaked handles.
+    setTimeout(() => {
+      console.error(JSON.stringify({ level: "error", event: "shutdown_timeout" }));
+      process.exit(1);
+    }, 110000).unref();
     try {
       await close();
+      console.log(JSON.stringify({ event: "drained" }));
     } catch {
       console.error(JSON.stringify({ level: "error", event: "shutdown_error" }));
       process.exitCode = 1;

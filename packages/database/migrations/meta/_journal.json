@@ -64,6 +64,13 @@
       "when": 1767916800000,
       "tag": "0008_recent_emails",
       "breakpoints": false
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1768003200000,
+      "tag": "0009_retention",
+      "breakpoints": false
     }
   ]
 }

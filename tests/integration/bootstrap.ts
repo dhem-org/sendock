@@ -97,6 +97,7 @@ export async function checkBootstrap(admin: Pool, connectionString: string) {
       await client.query(
         await readFile("packages/database/migrations/0008_recent_emails.sql", "utf8"),
       );
+      await client.query(await readFile("packages/database/migrations/0009_retention.sql", "utf8"));
       expect(
         (await client.query("SELECT category,amount::int FROM sendock.usage_daily")).rows,
       ).toEqual([{ category: "accepted", amount: 1 }]);
@@ -119,7 +120,7 @@ export async function checkBootstrap(admin: Pool, connectionString: string) {
       await client.query("ROLLBACK");
       client.release();
     }
-    await migrateDatabase(pool);
+    await Promise.all([migrateDatabase(pool), migrateDatabase(pool)]);
     const first = await bootstrap(url.href);
     const identity = await postgresDatabase(pool).findKey(digest(first.token));
     expect(identity?.permissions).toEqual(

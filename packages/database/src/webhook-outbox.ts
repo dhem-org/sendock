@@ -3,7 +3,7 @@ import { and, eq, lte, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { webhooks as w, deliveries as d, attempts as a } from "./schema.js";
 
-const terminal = { runAt: null, relayAt: null };
+const terminal = { runAt: null, relayAt: null, terminalAt: sql`clock_timestamp()` };
 const attemptRow = (id: string, n: number) => and(eq(a.deliveryId, id), eq(a.attempt, n));
 export function webhookOutbox(
   db: NodePgDatabase,

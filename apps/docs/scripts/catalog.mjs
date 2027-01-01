@@ -33,7 +33,11 @@ export const guides = {
     webhooks: "Webhooks",
     usage: "Usage and limits",
   },
-  "Self-hosting": { dashboard: "Dashboard", ses: "Amazon SES" },
+  "Self-hosting": {
+    operations: "Production operations",
+    dashboard: "Dashboard",
+    ses: "Amazon SES",
+  },
 };
 export function publicGuide(slug) {
   let text;

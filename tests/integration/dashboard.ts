@@ -513,7 +513,7 @@ export function dashboardTests(get: () => Stack) {
       expect((await http(owner.proof, `${job}/replay`, "POST")).status).toBe(409);
       // Local terminal HTTP fixture: no network traffic or live webhook worker.
       await get().pool.query(
-        "UPDATE sendock.webhook_deliveries SET status='failed', attempts=1,cycle_attempts=1,run_at=NULL,relay_at=NULL WHERE id=$1",
+        "UPDATE sendock.webhook_deliveries SET status='failed', terminal_at=now(), attempts=1,cycle_attempts=1,run_at=NULL,relay_at=NULL WHERE id=$1",
         [testJob.id],
       );
       await get().pool.query(

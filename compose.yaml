@@ -69,6 +69,7 @@ services:
     pull_policy: never
     depends_on:
       setup: { condition: service_completed_successfully }
+    stop_grace_period: 120s
     ports: ["127.0.0.1:${API_HOST_PORT:-3000}:3000"]
     healthcheck:
       test:
@@ -76,7 +77,7 @@ services:
           "CMD",
           "node",
           "-e",
-          "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1))",
+          "fetch('http://127.0.0.1:3000/ready').then(r=>process.exit(r.ok?0:1))",
         ]
       interval: 2s
       timeout: 3s
@@ -87,14 +88,27 @@ services:
     command: ["node", "apps/worker/dist/index.js"]
     environment:
       <<: *db
+      NODE_ENV: development
       REDIS_URL: redis://redis:6379
       SENDOCK_WEBHOOK_KEY: ${SENDOCK_WEBHOOK_KEY:-}
       SENDOCK_WEBHOOK_CONCURRENCY: ${SENDOCK_WEBHOOK_CONCURRENCY:-5}
       SENDOCK_WEBHOOK_TIMEOUT_MS: ${SENDOCK_WEBHOOK_TIMEOUT_MS:-5000}
       SENDOCK_WEBHOOK_ATTEMPTS: ${SENDOCK_WEBHOOK_ATTEMPTS:-8}
+      SENDOCK_WORKER_HEALTH_PORT: 3001
       SMTP_HOST: mailpit
       SMTP_PORT: 1025
-    stop_grace_period: 60s
+    stop_grace_period: 120s
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3001/ready').then(r=>process.exit(r.ok?0:1))",
+        ]
+      interval: 2s
+      timeout: 3s
+      retries: 30
     depends_on:
       setup: { condition: service_completed_successfully }
       redis: { condition: service_healthy }

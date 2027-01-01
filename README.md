@@ -8,6 +8,7 @@ Run a transactional email API on its own or mount it inside Express 5. Both use 
 
 - **Dashboard:** [Set up your first owner and send through Mailpit](docs/dashboard.md#first-send-locally). No AWS, public DNS or Dhem account. The optional dashboard supports verified accounts, recovery, invitations, multiple organizations, domain checks, scoped sending keys and real test-email status.
 - **Developer tools:** [Local CLI](docs/cli.md), [read-only docs MCP](docs/agents.md), [agent skill](docs/skills.md) and [machine-readable docs](docs/machine-readable.md).
+- **Self-hosting:** [Production Compose, backup and restore, monitoring, upgrades and retention](docs/operations.md). Use the separate production file, not the development quickstart.
 - **Headless:** use the Docker Compose quickstart below. Authentication routes and dashboard assets are off by default.
 - **Embedded:** [mount the existing API](#embed-the-same-api) and optionally [use your host's login](docs/embedding.md#dashboard-and-developer-credentials). Serve the same Vite build from Express or an independent static host.
 
@@ -52,7 +53,7 @@ For a standalone installation, [bootstrap the first administrator](docs/api-keys
 2. [Issue a sending-only API key](docs/api-keys.md#use-the-api) bound to that registration. Save its token at creation.
 3. Use the same email API. A disabled, suspended or deleted domain blocks new sends and invalidates queued work, but history remains available.
 
-Upgrading an existing installation? Stop the old processes, back up PostgreSQL and follow the [migration and first-admin instructions](docs/api-keys.md#first-administrator). Existing keys aren't promoted.
+Upgrading an existing installation? Follow the [upgrade runbook](docs/operations.md#upgrades-and-rollback) and [first-admin instructions](docs/api-keys.md#first-administrator). Existing keys aren't promoted.
 
 ## Observe and control sending
 

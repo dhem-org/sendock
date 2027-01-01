@@ -41,6 +41,7 @@ export function dispatchStore(
           .where(eq(recipients.id, recipientId));
         if (!row) throw new Error("Missing recipient");
         const { recipient, email } = row;
+        if (email.contentExpired) throw new Error("Missing dispatch content");
         // Preserve ambiguity even when the sender has since been disabled.
         const expired = recipient.status === "submitting";
         if (!expired && recipient.status !== "accepted" && recipient.status !== "deferred")
