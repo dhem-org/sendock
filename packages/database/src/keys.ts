@@ -110,6 +110,14 @@ export function keyStore(db: NodePgDatabase): KeyStore {
         .returning();
       return changed(row);
     },
+    async expire(org, id, expiresAt) {
+      const [row] = await db
+        .update(k)
+        .set({ expiresAt })
+        .where(and(owned(org, id), usable, or(isNull(k.expiresAt), gt(k.expiresAt, expiresAt))))
+        .returning();
+      return changed(row);
+    },
     async revoke(org, id) {
       await db
         .update(k)

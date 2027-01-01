@@ -6,7 +6,14 @@ function fixture() {
   const organizationId = crypto.randomUUID();
   const id = crypto.randomUUID();
   const database: Database = {
-    history: { add: vi.fn(), list: vi.fn(), remove: vi.fn(), events: vi.fn(), ingest: vi.fn() },
+    history: {
+      emails: vi.fn(),
+      add: vi.fn(),
+      list: vi.fn(),
+      remove: vi.fn(),
+      events: vi.fn(),
+      ingest: vi.fn(),
+    },
     domains: { register: vi.fn(), list: vi.fn(), get: vi.fn(), change: vi.fn(), verify: vi.fn() },
     keys: {
       create: vi.fn(),
@@ -14,6 +21,7 @@ function fixture() {
       get: vi.fn(),
       rename: vi.fn(),
       rotate: vi.fn(),
+      expire: vi.fn(),
       revoke: vi.fn(),
     },
     async findKey() {

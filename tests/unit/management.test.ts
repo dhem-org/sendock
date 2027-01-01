@@ -22,7 +22,14 @@ const domain: Domain = {
 
 function fixture() {
   const database: Database = {
-    history: { add: vi.fn(), list: vi.fn(), remove: vi.fn(), events: vi.fn(), ingest: vi.fn() },
+    history: {
+      emails: vi.fn(),
+      add: vi.fn(),
+      list: vi.fn(),
+      remove: vi.fn(),
+      events: vi.fn(),
+      ingest: vi.fn(),
+    },
     findKey: vi.fn(),
     accept: vi.fn(),
     get: vi.fn(),
@@ -42,6 +49,7 @@ function fixture() {
       get: vi.fn(),
       rename: vi.fn(),
       rotate: vi.fn(),
+      expire: vi.fn(),
       revoke: vi.fn(),
     },
   };

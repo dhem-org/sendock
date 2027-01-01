@@ -11,13 +11,17 @@ const models = {
   AcceptInvitation: c.acceptInvitation,
   Role: c.memberRole,
   Progress: c.onboarding,
-  SendingKey: c.sendingKey,
+  ExpireKey: c.expireKey,
+  EmailPage: c.emailPage,
   TestEmail: c.testEmail,
   OrganizationId: z.object({ id: c.resourceId }),
 };
 const resources = [
   "Domain",
   "DomainPage",
+  "UpdateDomain",
+  "RenameKey",
+  "CreateKey",
   "RegisterDomain",
   "Verification",
   "ApiKey",
@@ -53,7 +57,15 @@ function route(
       required: true,
       schema: { type: "string", format: "uuid" },
     });
-  if (output?.endsWith("Page"))
+  if (output === "EmailPage") {
+    for (const [name, schema] of Object.entries(c.emailFilters.shape)) {
+      parameters.push({
+        in: "query",
+        name,
+        schema: z.toJSONSchema(schema.unwrap(), { io: "input" }),
+      });
+    }
+  } else if (output?.endsWith("Page"))
     parameters.push(
       {
         in: "query",
@@ -97,7 +109,14 @@ route("get", `${org}/domains/{id}`, "getDomain", "Domain");
 route("post", `${org}/domains/{id}/verify`, "verifyDomain", "Verification");
 route("post", `${org}/domains/{id}/provision`, "provisionDomain", "Verification");
 route("get", `${org}/api-keys`, "listKeys", "KeyPage");
-route("post", `${org}/api-keys`, "issueSendingKey", "IssuedKey", "SendingKey", 201);
+route("post", `${org}/api-keys`, "createKey", "IssuedKey", "CreateKey", 201);
+route("patch", `${org}/domains/{id}`, "updateDomain", "Domain", "UpdateDomain");
+route("delete", `${org}/domains/{id}`, "deleteDomain");
+route("patch", `${org}/api-keys/{id}`, "renameKey", "ApiKey", "RenameKey");
+route("delete", `${org}/api-keys/{id}`, "revokeKey");
+route("post", `${org}/api-keys/{id}/rotate`, "rotateKey", "IssuedKey");
+route("post", `${org}/api-keys/{id}/expire`, "expireKey", "ApiKey", "ExpireKey");
+route("get", `${org}/emails`, "listEmails", "EmailPage");
 route("post", `${org}/emails`, "testSend", "Acceptance", "TestEmail", 202);
 route("get", `${org}/emails/{id}`, "getEmail", "Email");
 route("get", `${org}/emails/{id}/events`, "emailEvents", "EventPage");

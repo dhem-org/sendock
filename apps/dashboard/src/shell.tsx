@@ -1,4 +1,4 @@
-import { resourceId } from "@sendock/contracts";
+import { emailFilters, resourceId } from "@sendock/contracts";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   createRootRoute,
@@ -54,8 +54,8 @@ const emails = createRoute({
   path: "emails",
   component: Emails,
   validateSearch: (search) => {
-    const messageId = resourceId.safeParse(search.messageId);
-    return messageId.success ? { messageId: messageId.data } : {};
+    const result = emailFilters.extend({ messageId: resourceId.optional() }).safeParse(search);
+    return result.success ? result.data : {};
   },
 });
 const router = createRouter({

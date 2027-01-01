@@ -4,7 +4,15 @@ import { once } from "node:events";
 import { mkdir, mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { createServer } from "node:http";
 import { join } from "node:path";
-import { dashboardSession, domain, domainPage, issuedKey, keyPage, team } from "@sendock/contracts";
+import {
+  emailPage,
+  dashboardSession,
+  domain,
+  domainPage,
+  issuedKey,
+  keyPage,
+  team,
+} from "@sendock/contracts";
 import { createSendock, digest } from "@sendock/core";
 import { dashboardAdapter, type Identity, teams } from "@sendock/dashboard-api";
 import { migrateDatabase, postgresDatabase } from "@sendock/database";
@@ -229,6 +237,34 @@ export function dashboardTests(get: () => Stack) {
       expect(
         (await http(developer.proof, `${orgPath(otherOrg)}/api-keys`, "POST", credential)).status,
       ).toBe(404);
+      const adminKey = issuedKey.parse(
+        await (
+          await http(owner.proof, keys, "POST", { name: "History", permissions: ["emails:read"] })
+        ).json(),
+      );
+      const managed = `${keys}/${adminKey.id}`;
+      expect((await http(developer.proof, `${managed}/rotate`, "POST")).status).toBe(403);
+      expect(
+        (await http(developer.proof, `${orgPath(otherOrg)}/api-keys/${adminKey.id}`, "DELETE"))
+          .status,
+      ).toBe(404);
+      expect((await http(owner.proof, managed, "PATCH", { name: "Audit" })).status).toBe(200);
+      const expiresAt = new Date(Date.now() + 3600000).toISOString();
+      expect((await http(owner.proof, `${managed}/expire`, "POST", { expiresAt })).status).toBe(
+        200,
+      );
+      expect((await http(owner.proof, `${managed}/expire`, "POST", { expiresAt })).status).toBe(
+        400,
+      );
+      const rotated = issuedKey.parse(
+        await (await http(owner.proof, `${managed}/rotate`, "POST")).json(),
+      );
+      expect(rotated).toMatchObject({ name: "Audit", expiresAt });
+      const lookup = postgresDatabase(get().pool).findKey;
+      expect(await lookup(digest(adminKey.token))).toBeNull();
+      expect(await lookup(digest(rotated.token))).not.toBeNull();
+      expect((await http(owner.proof, managed, "DELETE")).status).toBe(204);
+      expect(await lookup(digest(rotated.token))).toBeNull();
       const issued = await http(developer.proof, keys, "POST", credential);
       expect(issued.status).toBe(201);
       const { id, token } = issuedKey.parse(await issued.json());
@@ -282,6 +318,51 @@ export function dashboardTests(get: () => Stack) {
       const mail = await developerApi.emails.send(message, { token });
       expect(await database.get(org, mail.id)).not.toBeNull();
       expect(await database.get(otherOrg, mail.id)).toBeNull();
+      const list = `${orgPath(org)}/emails`;
+      const history = await (
+        await http(owner.proof, `${list}?q=READER&sort=asc&start=2020-01-01&end=2099-12-31`)
+      ).json();
+      expect(emailPage.parse(history).data).toMatchObject([{ id: mail.id, recipientCount: 1 }]);
+      expect(JSON.stringify(history)).not.toContain(message.text);
+      // Suppressed submissions are real intake, without starting 21 extra deliveries.
+      const blocked = "blocked@example.test";
+      await database.history.add(org, blocked);
+      for (let i = 0; i < 21; i++)
+        await developerApi.emails.send(
+          { ...message, to: blocked, subject: `Receipt ${i}` },
+          { token },
+        );
+      const receipts = async (query: string) =>
+        emailPage.parse(
+          await (await http(owner.proof, `${list}?status=suppressed&${query}`)).json(),
+        );
+      const first = await receipts("sort=asc");
+      expect(first.hasMore).toBe(true);
+      expect(first.data).toHaveLength(20);
+      const last = await receipts("sort=asc&page=2");
+      expect(last.hasMore).toBe(false);
+      expect(last.data).toHaveLength(1);
+      expect((await receipts("sort=desc")).data[0]).toEqual(last.data[0]);
+      expect(new Set([...first.data, ...last.data].map((row) => row.id)).size).toBe(21);
+      const mixed = await developerApi.emails.send(
+        { ...message, to: [message.to, blocked], subject: "Mixed" },
+        { token },
+      );
+      const match = emailPage.parse(await (await http(owner.proof, `${list}?q=blocked`)).json())
+        .data[0];
+      expect(match).toMatchObject({ id: mixed.id, recipientCount: 2, to: message.to });
+      expect(["processing", "partial"]).toContain(match?.status);
+      expect((await http(owner.proof, `${list}?start=2025-01-02&end=2025-01-01`)).status).toBe(400);
+      expect((await http(owner.proof, `${list}?status=invalid`)).status).toBe(400);
+      expect(
+        await (await http(developer.proof, `${orgPath(otherOrg)}/emails?q=${mail.id}`)).json(),
+      ).toEqual({ data: [], hasMore: false });
+      expect((await http(developer.proof, list)).status).toBe(401);
+      const path = `${orgPath(org)}/domains/${sender.id}`;
+      expect((await http(owner.proof, path, "PATCH", { state: "suspended" })).status).toBe(403);
+      expect((await http(owner.proof, path, "PATCH", { state: "disabled" })).status).toBe(200);
+      expect((await http(owner.proof, path, "DELETE")).status).toBe(204);
+      expect((await http(owner.proof, path)).status).toBe(404);
     });
 
     it("serializes invitations and ownership transfers while rejecting stale proofs and privilege escalation", async () => {

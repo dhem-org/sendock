@@ -1,5 +1,6 @@
 import {
   createKey,
+  expireKey,
   renameKey,
   pageQuery,
   type ListInput,
@@ -27,11 +28,13 @@ export interface KeyStore {
   get(org: string, id: string): Promise<ApiKey | null>;
   rename(org: string, id: string, name: string): Promise<ApiKey>;
   rotate(org: string, current: ApiKey, credential: Credential): Promise<ApiKey>;
+  expire(org: string, id: string, expiresAt: Date): Promise<ApiKey>;
   revoke(org: string, id: string): Promise<void>;
 }
 
 function canDelegate(grant: Grant, key: CreateKey | ApiKey) {
   if (
+    (grant.requireDomainKey && !key.domainId) ||
     key.permissions.some((p) => !grant.permissions.includes(p)) ||
     (grant.expiresAt != null &&
       (!key.expiresAt || Date.parse(key.expiresAt) > Date.parse(grant.expiresAt)))
@@ -58,6 +61,8 @@ export function keyService(store: KeyStore, requireAccess: RequireAccess) {
         input,
         "Provide a name, unique permissions and optionally a domainId and ISO expiration with timezone.",
       );
+      if (grant.requireDomainKey && !key.domainId)
+        throw new SendockError("invalid_request", "Select a sending domain.");
       if (key.domainId && key.permissions.some((p) => p !== "emails:send"))
         throw new SendockError(
           "invalid_request",
@@ -86,6 +91,19 @@ export function keyService(store: KeyStore, requireAccess: RequireAccess) {
       const { org, key } = await target(id, ctx);
       const { stored, token } = generateCredential();
       return { ...(await store.rotate(org, key, stored)), token };
+    },
+    async expire(id: string, input: unknown, ctx: Context) {
+      const { org, key } = await target(id, ctx);
+      const { expiresAt } = parse(expireKey, input, "Provide an ISO expiration with timezone.");
+      if (
+        Date.parse(expiresAt) <= Date.now() ||
+        (key.expiresAt && Date.parse(expiresAt) >= Date.parse(key.expiresAt))
+      )
+        throw new SendockError(
+          "invalid_request",
+          "Choose a future time earlier than the current expiration.",
+        );
+      return store.expire(org, key.id, new Date(expiresAt));
     },
     async revoke(id: string, ctx: Context) {
       const { org, key } = await target(id, ctx);

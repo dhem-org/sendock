@@ -225,6 +225,17 @@ test("invitation-only onboarding, Mailpit submission, team, session security and
   await expect(page.getByText("Could not refresh your session.")).toHaveCount(0);
   await message("Sendock test email", "reader@example.test");
   await inspect(page, "receipt");
+  await page.getByRole("link", { name: /Back to emails/ }).click();
+  await page.getByRole("searchbox").fill("reader@example.test");
+  await page.getByRole("combobox", { name: "Status" }).selectOption("submitted");
+  await button(page, "Apply").click();
+  await page.getByRole("link", { name: "Accepted ↓" }).click();
+  await expect(page).toHaveURL(/sort=asc/);
+  await page.reload();
+  await expect(page.getByRole("link", { name: "Sendock test email" })).toBeVisible();
+  await inspect(page, "email-history");
+  await page.getByRole("link", { name: "Sendock test email" }).click();
+  await expect(page.getByText(id, { exact: true })).toBeVisible();
   await page.keyboard.press("Control+k");
   await page.getByPlaceholder("Find a page…").fill("domains");
   await page.keyboard.press("Enter");
@@ -235,6 +246,22 @@ test("invitation-only onboarding, Mailpit submission, team, session security and
   await navigation.getByRole("link", { name: "API Keys" }).click();
   await expect(page.getByText("Local receipts")).toBeVisible();
   await inspect(page, "keys");
+  await button(page, "Create API key").click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name", { exact: true }).fill("Delivery reader");
+  await dialog.getByLabel("Sending domain").selectOption("");
+  await dialog.getByLabel("emails:read").check();
+  await dialog.getByRole("button", { name: "Create API key" }).click();
+  await button(page, "Done").click();
+  for (const action of ["Expire", "Rotate", "Revoke"]) {
+    await button(page, "Delivery reader").click();
+    await button(page, action).click();
+    if (action === "Expire") await dialog.getByLabel(/Expires at/).fill("2099-01-01T12:00");
+    await button(page, `Confirm ${action.toLowerCase()}`).click();
+    if (action === "Rotate") await button(page, "Done").click();
+    await expect(dialog).toHaveCount(0);
+  }
+  await expect(page.getByText("Revoked", { exact: true })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await button(page, "Open navigation").click();
   await button(page, "light theme").click();
@@ -321,7 +348,13 @@ test("invitation-only onboarding, Mailpit submission, team, session security and
   await page.getByLabel("Domain name").fill("receipt.example.test");
   await page.getByRole("dialog").getByRole("button", { name: "Add domain" }).click();
   await expect(page.getByText("Ownership record")).toBeVisible();
-  await page.keyboard.press("Escape");
+  await button(page, "Disable domain").click();
+  await button(page, "Confirm disable").click();
+  await expect(page.getByText("Disabled", { exact: true })).toBeVisible();
+  await button(page, "Inspect receipt.example.test").click();
+  await button(page, "Delete domain").click();
+  await button(page, "Confirm delete").click();
+  await expect(page.getByText("No sending domains")).toBeVisible();
   await button(page, "Switch organization: Second").click();
   await page.getByRole("menuitem", { name: "Local" }).click();
   await button(page, "Dismiss setup checklist").click();

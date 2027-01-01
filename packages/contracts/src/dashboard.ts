@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { createKey, permission, resourceId } from "./management.js";
+import { permission, resourceId } from "./management.js";
 
 const url = z.url({ protocol: /^https?$/ }).refine((v) => {
   const u = new URL(v);
@@ -66,8 +66,5 @@ export const invitation = z.strictObject({
 });
 export const acceptInvitation = z.strictObject({ token: z.string().min(32).max(256) });
 export const memberRole = invitation.pick({ role: true });
-export const sendingKey = createKey.extend({
-  domainId: resourceId,
-  permissions: z.tuple([z.literal("emails:send")]),
-});
+export const expireKey = z.strictObject({ expiresAt: z.iso.datetime({ offset: true }) });
 export const onboarding = z.strictObject({ dismissed: z.boolean() });

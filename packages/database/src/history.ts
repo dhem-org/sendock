@@ -1,6 +1,6 @@
-import type { RecipientStatus, Suppression } from "@sendock/contracts";
+import type { Email, RecipientStatus, Suppression } from "@sendock/contracts";
 import { type HistoryStore, SendockError } from "@sendock/core";
-import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { asc, desc, and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { reputationGuard, enforceReputation } from "./usage.js";
 import { emails, events, outbox, recipients, suppressions as s } from "./schema.js";
@@ -86,6 +86,53 @@ export function historyStore(db: NodePgDatabase): HistoryStore {
         .where(and(eq(s.organizationId, org), eq(s.id, id), isNull(s.removedAt)))
         .returning({ id: s.id });
       return !!row;
+    },
+    async emails(org, { q, status, start, end, page = 1, sort }) {
+      const order = sort === "asc" ? asc : desc;
+      // Match overall() on detail. Search after grouping so a matching address
+      // never hides other recipients from the count or aggregate outcome.
+      const outcome = sql<Email["status"]>`case
+        when count(distinct ${recipients.status})=1 then min(${recipients.status}::text)
+        when bool_or(${recipients.status} in ('accepted','submitting','deferred')) then 'processing'
+        else 'partial' end`;
+      const rows = await db
+        .select({
+          id: emails.id,
+          from: emails.from,
+          subject: emails.subject,
+          createdAt: emails.createdAt,
+          status: outcome,
+          to: sql<string>`(array_agg(${recipients.address} order by ${recipients.position}))[1]`,
+          recipientCount: sql<number>`count(*)::int`,
+        })
+        .from(emails)
+        .innerJoin(recipients, eq(recipients.emailId, emails.id))
+        .where(
+          and(
+            eq(emails.organizationId, org),
+            start ? sql`${emails.createdAt} >= ${`${start}T00:00:00Z`}::timestamptz` : undefined,
+            end
+              ? sql`${emails.createdAt} < ${`${end}T00:00:00Z`}::timestamptz + interval '24 hours'`
+              : undefined,
+          ),
+        )
+        .groupBy(emails.id)
+        .having(
+          and(
+            status ? eq(outcome, status) : undefined,
+            q
+              ? sql`(strpos(lower(${emails.subject}),lower(${q}))>0 or strpos(lower(${emails.from}),lower(${q}))>0
+          or strpos(${emails.id}::text,lower(${q}))>0 or bool_or(strpos(lower(${recipients.address}),lower(${q}))>0))`
+              : undefined,
+          ),
+        )
+        .orderBy(order(emails.createdAt), order(emails.id))
+        .limit(21)
+        .offset((page - 1) * 20);
+      return {
+        data: rows.slice(0, 20).map((row) => ({ ...row, createdAt: row.createdAt.toISOString() })),
+        hasMore: rows.length > 20,
+      };
     },
     async events(org, id, { after, limit }) {
       const owned = and(eq(emails.organizationId, org), eq(emails.id, id));

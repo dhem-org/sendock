@@ -36,6 +36,8 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { Dialog, Empty, ErrorState, Loading, Page, Panel } from "./ui";
 import { useWorkspace } from "./workspace";
+import { Status, when } from "./sending-ui";
+import { EmailHistory } from "./email-history";
 import "./sending.css";
 
 type Workspace = ReturnType<typeof useWorkspace>;
@@ -55,11 +57,6 @@ const isActive = (key: ApiKey) =>
   !key.revokedAt && (!key.expiresAt || Date.parse(key.expiresAt) > Date.now());
 const displayError = (error: unknown) =>
   error instanceof Error ? error : new Error("The request could not be completed.");
-const when = (value: string) =>
-  new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(
-    new Date(value),
-  );
-
 async function allPages<T>(
   read: (query: string) => Promise<{ data: T[]; nextCursor: string | null }>,
   signal: AbortSignal,
@@ -120,40 +117,6 @@ function CopyValue({ value, label }: { value: string; label: string }) {
     >
       <Copy size={14} aria-hidden="true" />
     </button>
-  );
-}
-
-const statusLabels: Record<string, string> = {
-  submitted: "Submitted",
-  delivered: "Delivered",
-  unknown: "Outcome unknown",
-  temporary_failure: "Temporary DNS failure",
-  not_checked: "Not checked",
-};
-function Status({ value }: { value: string }) {
-  const tone = ["enabled", "verified", "active", "delivered", "match", "ready"].includes(value)
-    ? "positive"
-    : ["failed", "bounced", "complained", "rejected", "revoked", "incorrect", "suspended"].includes(
-          value,
-        )
-      ? "negative"
-      : [
-            "pending",
-            "accepted",
-            "submitted",
-            "deferred",
-            "unknown",
-            "missing",
-            "temporary_failure",
-          ].includes(value)
-        ? "waiting"
-        : "neutral";
-  const label = statusLabels[value] ?? value.replaceAll("_", " ");
-  return (
-    <span className={`badge sending-status ${tone}`}>
-      <span aria-hidden="true" />
-      {label.charAt(0).toUpperCase() + label.slice(1)}
-    </span>
   );
 }
 
@@ -416,6 +379,75 @@ function DomainCheck({ workspace, initial }: { workspace: Workspace; initial: Do
   );
 }
 
+function DomainActions({ domain, close }: { domain: Domain; close: () => void }) {
+  const { org, request } = useWorkspace();
+  const cache = useQueryClient();
+  const [action, setAction] = useState<"Disable" | "Enable" | "Delete">();
+  const change = useMutation({
+    mutationFn: async (choice: NonNullable<typeof action>) => {
+      const path = `/domains/${domain.id}`;
+      if (choice === "Delete") await request(path, undefined, "DELETE");
+      else await request(path, { state: choice === "Enable" ? "enabled" : "disabled" }, "PATCH");
+    },
+    onSuccess() {
+      void cache.invalidateQueries({ queryKey: [org.id, "domains"] });
+      close();
+    },
+  });
+  if (domain.state === "suspended" && !allowed(org, "domains:suspend")) return null;
+  return (
+    <section className="stack sending-dns-block">
+      <h3>Manage domain</h3>
+      {action ? (
+        <>
+          <p className="sending-note">
+            {action} {domain.name}?{" "}
+            {action === "Delete"
+              ? "This permanently removes this registration. Bound keys will not work with a new registration. Queued mail may fail."
+              : action === "Disable"
+                ? "Sending will stop. Re-enabling will not restore queued mail."
+                : "Sending can resume if ownership and provider checks pass."}
+          </p>
+          {change.error && <ErrorState error={change.error} />}
+          <div className="row">
+            <button
+              type="button"
+              className="btn"
+              disabled={change.isPending}
+              onClick={() => {
+                change.reset();
+                setAction(undefined);
+              }}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className={action === "Enable" ? "btn primary" : "btn danger"}
+              disabled={change.isPending}
+              onClick={() => change.mutate(action)}
+            >
+              Confirm {action.toLowerCase()}
+            </button>
+          </div>
+        </>
+      ) : (
+        <div className="row">
+          <button
+            type="button"
+            className="btn"
+            onClick={() => setAction(domain.state === "enabled" ? "Disable" : "Enable")}
+          >
+            {domain.state === "enabled" ? "Disable" : "Enable"} domain
+          </button>
+          <button type="button" className="btn danger" onClick={() => setAction("Delete")}>
+            Delete domain
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
 function DomainsPage() {
   const workspace = useWorkspace();
   const [adding, setAdding] = useState(false);
@@ -528,34 +560,51 @@ function DomainsPage() {
           onClose={() => setSelected(undefined)}
         >
           <DomainCheck workspace={workspace} initial={selected} />
+          <DomainActions domain={selected} close={() => setSelected(undefined)} />
         </Dialog>
       )}
     </Page>
   );
 }
 
-const issueKey = createKey.pick({ name: true }).extend({ domainId: z.uuid() });
+const issueKey = createKey
+  .pick({ name: true, permissions: true })
+  .extend({ domainId: z.union([z.uuid(), z.literal("")]), expiration: z.string() });
 function IssueKeyForm({
   workspace,
   domains,
+  advanced = false,
   issued,
 }: {
   workspace: Workspace;
   domains: Domain[];
+  advanced?: boolean;
   issued: (key: IssuedKey) => void;
 }) {
   const { org, request } = workspace;
   const id = useId();
   const cache = useQueryClient();
-  const form = useForm({
+  const form = useForm<z.infer<typeof issueKey>>({
     resolver: zodResolver(issueKey),
-    defaultValues: { name: "", domainId: domains[0]?.id ?? "" },
+    defaultValues: {
+      name: "",
+      domainId: domains[0]?.id ?? "",
+      permissions: domains.length ? ["emails:send"] : [],
+      expiration: "",
+    },
   });
+  const canChooseScope = advanced && (org.role === "owner" || org.role === "admin");
+  const restricted = !!form.watch("domainId");
   async function submit(input: z.infer<typeof issueKey>) {
     form.clearErrors("root");
     try {
       // Credentials never pass through Query's cache, mutation state or toast notifications.
-      const key = await request<IssuedKey>("/api-keys", { ...input, permissions: ["emails:send"] });
+      const key = await request<IssuedKey>("/api-keys", {
+        name: input.name,
+        permissions: input.domainId ? ["emails:send"] : input.permissions,
+        ...(input.domainId ? { domainId: input.domainId } : {}),
+        ...(input.expiration ? { expiresAt: new Date(input.expiration).toISOString() } : {}),
+      });
       issued(key);
       void cache.invalidateQueries({ queryKey: [org.id, "keys"] });
     } catch (error) {
@@ -580,8 +629,12 @@ function IssueKeyForm({
         <select
           id={`${id}-domain`}
           aria-invalid={!!form.formState.errors.domainId}
-          {...form.register("domainId")}
+          {...form.register("domainId", {
+            onChange: (event) =>
+              form.setValue("permissions", event.target.value ? ["emails:send"] : []),
+          })}
         >
+          {canChooseScope && <option value="">Organization-wide</option>}
           {domains.map((domain) => (
             <option value={domain.id} key={domain.id}>
               {domain.name}
@@ -590,9 +643,35 @@ function IssueKeyForm({
         </select>
         {form.formState.errors.domainId && <FormMessage>Select a verified domain.</FormMessage>}
       </div>
-      <p className="sending-note">
-        Permission: <code className="mono">emails:send</code> · Selected domain only.
-      </p>
+      {canChooseScope && !restricted ? (
+        <fieldset className="stack">
+          <legend>Permissions</legend>
+          <p className="sending-note">
+            Organization-wide access applies to all domains. Grant only what this application needs.
+          </p>
+          <div className="permission-grid">
+            {org.permissions.map((permission) => (
+              <label key={permission}>
+                <input type="checkbox" value={permission} {...form.register("permissions")} />
+                {permission}
+              </label>
+            ))}
+          </div>
+          {form.formState.errors.permissions && (
+            <FormMessage>Select at least one permission.</FormMessage>
+          )}
+        </fieldset>
+      ) : (
+        <p className="sending-note">
+          Permission: <code className="mono">emails:send</code> · Selected domain only.
+        </p>
+      )}
+      {advanced && (
+        <label className="field">
+          Expires at (optional, local time)
+          <input type="datetime-local" {...form.register("expiration")} />
+        </label>
+      )}
       {form.formState.errors.root?.message && (
         <FormMessage>{form.formState.errors.root.message}</FormMessage>
       )}
@@ -638,6 +717,157 @@ function Secret({ credential, close }: { credential: IssuedKey; close: () => voi
   );
 }
 
+const keyWarnings = {
+  Rename: "Only the display name changes.",
+  Rotate:
+    "The current secret will stop working immediately. Update every application with the new secret.",
+  Expire:
+    "Expiration can only be shortened. Applications using this key will stop working at the chosen time.",
+  Revoke:
+    "This permanently invalidates the credential. Applications using it will stop working immediately.",
+};
+function KeyDetails({
+  item,
+  close,
+  issued,
+}: {
+  item: ApiKey;
+  close: () => void;
+  issued: (key: IssuedKey) => void;
+}) {
+  const { org, request } = useWorkspace();
+  const cache = useQueryClient();
+  const [action, setAction] = useState<keyof typeof keyWarnings>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<Error>();
+  const manageable =
+    item.permissions.every((p) => allowed(org, p)) && (org.role !== "developer" || !!item.domainId);
+  async function submit(fields: FormData) {
+    if (!action || busy) return;
+    setBusy(true);
+    setError(undefined);
+    const path = `/api-keys/${item.id}`;
+    try {
+      switch (action) {
+        case "Rename":
+          await request(path, { name: fields.get("name") }, "PATCH");
+          break;
+        case "Expire":
+          await request(`${path}/expire`, {
+            expiresAt: new Date(String(fields.get("expiration"))).toISOString(),
+          });
+          break;
+        case "Revoke":
+          await request(path, undefined, "DELETE");
+          break;
+        case "Rotate":
+          issued(await request<IssuedKey>(`${path}/rotate`, undefined, "POST"));
+          break;
+      }
+      void cache.invalidateQueries({ queryKey: [org.id, "keys"] });
+      close();
+    } catch (err) {
+      setError(displayError(err));
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog
+      title={item.name}
+      description={item.prefix ? `${item.prefix}…` : "API key"}
+      onClose={() => {
+        if (!busy) close();
+      }}
+    >
+      <dl className="key-meta">
+        <dt>Key ID</dt>
+        <dd>
+          {item.id}
+          <CopyValue value={item.id} label="key ID" />
+        </dd>
+        <dt>Permissions</dt>
+        <dd>{item.permissions.join(", ")}</dd>
+        <dt>Domain ID</dt>
+        <dd>{item.domainId ?? "All domains"}</dd>
+        <dt>Created</dt>
+        <dd>{when(item.createdAt)}</dd>
+        <dt>Last used</dt>
+        <dd>{item.lastUsedAt ? when(item.lastUsedAt) : "Never"}</dd>
+        <dt>Expires</dt>
+        <dd>{item.expiresAt ? when(item.expiresAt) : "Never"}</dd>
+        {item.revokedAt && (
+          <>
+            <dt>Revoked</dt>
+            <dd>{when(item.revokedAt)}</dd>
+          </>
+        )}
+      </dl>
+      {!manageable ? (
+        <p className="muted">Your permissions do not allow changes to this key.</p>
+      ) : (
+        isActive(item) &&
+        (action ? (
+          <form
+            className="stack"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void submit(new FormData(event.currentTarget));
+            }}
+          >
+            <p className="sending-note">{keyWarnings[action]}</p>
+            {action === "Rename" && (
+              <label className="field">
+                Name
+                <input name="name" required maxLength={80} defaultValue={item.name} />
+              </label>
+            )}
+            {action === "Expire" && (
+              <label className="field">
+                Expires at (local time)
+                <input required type="datetime-local" name="expiration" />
+              </label>
+            )}
+            {error && <ErrorState error={error} />}
+            <div className="row">
+              <button
+                disabled={busy}
+                className="btn"
+                type="button"
+                onClick={() => {
+                  setAction(undefined);
+                  setError(undefined);
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                disabled={busy}
+                type="submit"
+                className={action === "Rename" ? "btn primary" : "btn danger"}
+              >
+                Confirm {action.toLowerCase()}
+              </button>
+            </div>
+          </form>
+        ) : (
+          <div className="row flex-wrap">
+            {(Object.keys(keyWarnings) as (keyof typeof keyWarnings)[]).map((name) => (
+              <button
+                key={name}
+                className={name === "Revoke" ? "btn danger" : "btn"}
+                type="button"
+                onClick={() => setAction(name)}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+        ))
+      )}
+    </Dialog>
+  );
+}
+
 function KeysPage() {
   const workspace = useWorkspace();
   const { org } = workspace;
@@ -645,8 +875,13 @@ function KeysPage() {
   const [credential, setCredential] = useState<IssuedKey>();
   const domains = useDomains(workspace);
   const keys = useKeys(workspace);
-  const eligible = domains.data?.filter((domain) => canSendFrom(domain, workspace.provider)) ?? [];
-  const canIssue = allowed(org, "emails:send") && allowed(org, "domains:manage");
+  const eligible =
+    domains.data?.filter(
+      (domain) => allowed(org, "emails:send") && canSendFrom(domain, workspace.provider),
+    ) ?? [];
+  const [selected, setSelected] = useState<ApiKey>();
+  const admin = org.role === "owner" || org.role === "admin";
+  const canIssue = admin || (allowed(org, "emails:send") && allowed(org, "domains:manage"));
   if (!allowed(org, "keys:manage"))
     return (
       <Page title="API Keys">
@@ -664,7 +899,7 @@ function KeysPage() {
   return (
     <Page
       title="API Keys"
-      description="Issue a domain-scoped sending credential and inspect keys in this organization."
+      description="Manage credentials, permissions and expiration. Last use updates at most every five minutes."
       action={!keys.error && keys.data?.length === 0 ? undefined : create}
     >
       {keys.error ? (
@@ -687,7 +922,13 @@ function KeysPage() {
               {keys.data.map((key) => (
                 <tr key={key.id}>
                   <th scope="row">
-                    {key.name}
+                    <button
+                      type="button"
+                      className="sending-text-button"
+                      onClick={() => setSelected(key)}
+                    >
+                      {key.name}
+                    </button>
                     <small className="mono muted">
                       {key.prefix ? `${key.prefix}…` : "No prefix"}
                     </small>
@@ -699,6 +940,7 @@ function KeysPage() {
                           "Restricted domain")
                         : "Organization"}
                     </code>
+                    <small className="muted block">{key.permissions.join(", ")}</small>
                   </td>
                   <td data-label="Status">
                     <Status
@@ -727,15 +969,16 @@ function KeysPage() {
       {creating && (
         <Dialog
           title="Create API key"
-          description="Generate a sending credential scoped to one domain."
+          description="Select the narrowest scope for your application."
           onClose={() => setCreating(false)}
         >
           {domains.error ? (
             <ErrorState error={domains.error} retry={() => void domains.refetch()} />
-          ) : domains.isPending ? (
+          ) : domains.isLoading ? (
             <Loading />
-          ) : eligible.length ? (
+          ) : admin || eligible.length ? (
             <IssueKeyForm
+              advanced
               workspace={workspace}
               domains={eligible}
               issued={(key) => {
@@ -755,6 +998,9 @@ function KeysPage() {
             />
           )}
         </Dialog>
+      )}
+      {selected && (
+        <KeyDetails item={selected} close={() => setSelected(undefined)} issued={setCredential} />
       )}
       {credential && <Secret credential={credential} close={() => setCredential(undefined)} />}
     </Page>
@@ -896,10 +1142,10 @@ function Receipt({ workspace, id }: { workspace: Workspace; id: string }) {
   if (!receipt.data) return <Loading />;
   const email = receipt.data;
   return (
-    <section className="panel sending-receipt" aria-label="Test email receipt">
+    <section className="panel sending-receipt" aria-label="Email details">
       <div className="sending-receipt-top">
         <div>
-          <p className="sending-kicker">Test email</p>
+          <p className="sending-kicker">Email details</p>
           <h2>{email.subject}</h2>
         </div>
         <Status value={email.status} />
@@ -945,9 +1191,23 @@ function Receipt({ workspace, id }: { workspace: Workspace; id: string }) {
               <div>
                 <code className="mono">{recipient.address}</code>
                 <small className="muted">
+                  <time dateTime={recipient.updatedAt}>{when(recipient.updatedAt)}</time> ·{" "}
                   {recipient.attempts} {recipient.attempts === 1 ? "attempt" : "attempts"}
                   {recipient.reason ? ` · ${recipient.reason.replaceAll("_", " ")}` : ""}
                 </small>
+                <details>
+                  <summary>Identifiers</summary>
+                  <small>
+                    Recipient: {recipient.id}{" "}
+                    <CopyValue value={recipient.id} label="recipient ID" />
+                  </small>
+                  {recipient.messageId && (
+                    <small>
+                      Provider: {recipient.messageId}{" "}
+                      <CopyValue value={recipient.messageId} label="provider ID" />
+                    </small>
+                  )}
+                </details>
               </div>
               <Status value={recipient.status} />
             </li>
@@ -983,9 +1243,12 @@ function Receipt({ workspace, id }: { workspace: Workspace; id: string }) {
                 <li key={event.id}>
                   <Status value={event.status} />
                   <small className="muted">
+                    {email.recipients.find((r) => r.id === event.recipientId)?.address} ·{" "}
+                    {event.attempt > 0 ? `Attempt ${event.attempt} · ` : ""}
                     {event.source === "provider" ? "Provider" : "Sendock"}
                     {event.reason ? ` · ${event.reason.replaceAll("_", " ")}` : ""}
                   </small>
+                  <CopyValue label="event ID" value={event.id} />
                   <time className="muted" dateTime={event.occurredAt}>
                     {when(event.occurredAt)}
                   </time>
@@ -1005,12 +1268,12 @@ function EmailsPage() {
   const workspace = useWorkspace();
   const { org } = workspace;
   const domains = useDomains(workspace);
-  const { messageId } = emailsRoute.useSearch();
+  const { messageId, ...filters } = emailsRoute.useSearch();
   const router = useRouter();
   const [showForm, setShowForm] = useState(false);
   const canRead = allowed(org, "emails:read");
   const canSend = allowed(org, "emails:send");
-  const receipt = messageId ?? org.lastEmailId;
+
   const from = domains.data?.find((domain) => canSendFrom(domain, workspace.provider));
   const open = (
     <button className="btn primary" type="button" onClick={() => setShowForm(true)}>
@@ -1021,21 +1284,30 @@ function EmailsPage() {
   return (
     <Page
       title="Emails"
-      description="Send a test email and inspect its delivery events."
-      action={canSend && (!canRead || receipt) ? open : null}
+      description="Review delivery history and recipient outcomes."
+      action={canSend ? open : null}
     >
-      {canRead && receipt ? (
-        <Receipt workspace={workspace} id={receipt} />
-      ) : (
+      {!canRead ? (
         <Empty
-          title={canRead ? "No test emails yet" : "Delivery history is restricted"}
-          description={
-            canRead
-              ? "Your most recent dashboard test and its recipient events will appear here."
-              : "Ask an organization administrator for permission to read delivery status."
-          }
-          action={canRead && canSend ? open : null}
+          title="Delivery history is restricted"
+          description="Ask an organization administrator for permission to read delivery status."
         />
+      ) : messageId ? (
+        <>
+          <div>
+            <Link
+              className="btn ghost"
+              to="/$orgId/emails"
+              params={{ orgId: org.id }}
+              search={filters}
+            >
+              ← Back to emails
+            </Link>
+          </div>
+          <Receipt key={messageId} workspace={workspace} id={messageId} />
+        </>
+      ) : (
+        <EmailHistory filters={filters} />
       )}
       {showForm && canSend && (
         <Dialog
