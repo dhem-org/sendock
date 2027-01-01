@@ -98,6 +98,14 @@ For hot reload set `SENDOCK_UI_ORIGIN=http://127.0.0.1:5173` before starting the
 
 Use `bunx playwright install chromium` (or set `CHROMIUM_PATH` to an existing browser), then `bun run test:browser`. The tests build, start temporary loopback services with Docker Compose, and exercise Express and independently hosted assets. For visual review set `SENDOCK_SCREENSHOTS` to a private temporary directory; only fixture data is intended for capture. Do not enable traces on real credentials.
 
+### Dashboard design conventions
+
+- Use `Page` for the page title, optional description and primary action. Use `Panel` for titled sections, with `.panel-body.stack` for padded content or a list for full-width rows. Use `Empty`, `ErrorState` and `Loading` for alternate states.
+- Keep Geist for interface text and Geist Mono for identifiers and code. Use the shared heading scale, 14px body, 13px supporting copy and 12px metadata. Reserve filled teal for primary actions and completed steps; pair status colors with labels.
+- Use `--canvas` behind `--surface` panels. Use `--gutter` for page edges, `--inset` for panel padding and `--control` for control height. Define colors in both themes in `apps/dashboard/src/style.css`, not in feature components.
+- Wrap data tables in `.panel.table-wrap`. For records that stack on phones, use `.stack-table`, a row header, `data-label` matching each data column heading and an optional `.table-action`. Keep the table caption and column headers.
+- Review both themes at 1280px and 390px with the browser fixtures above. Check the drawer, keyboard focus, wrapped values and primary actions.
+
 ## Embedded and managed identity
 
 For embedding, keep the developer adapter and mount [the optional dashboard adapter](embedding.md#dashboard-and-developer-credentials) separately. The private [dashboard OpenAPI contract](dashboard.openapi.json) describes Sendock-owned routes, **not** Better Auth, the Logto provider, or the [developer API](openapi.json).

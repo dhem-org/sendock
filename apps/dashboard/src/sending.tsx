@@ -34,7 +34,7 @@ import { type ReactNode, useId, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
-import { Dialog, Empty, ErrorState, Loading, Page } from "./ui";
+import { Dialog, Empty, ErrorState, Loading, Page, Panel } from "./ui";
 import { useWorkspace } from "./workspace";
 import "./sending.css";
 
@@ -160,12 +160,8 @@ function Status({ value }: { value: string }) {
 function ProviderCard({ provider }: { provider: Workspace["provider"] }) {
   const name = provider.kind === "ses" ? "Amazon SES" : provider.mailpit ? "Mailpit" : "SMTP";
   return (
-    <section className="panel sending-aside" aria-label="Sending provider">
-      <div className="sending-aside-head">
-        <Server size={16} aria-hidden="true" />
-        <h2>Sending provider</h2>
-      </div>
-      <div className="sending-aside-body stack">
+    <Panel title="Sending provider" icon={Server}>
+      <div className="panel-body stack">
         <div className="sending-provider-name">
           <strong>{name}</strong>
           <span className="badge">{provider.mailpit ? "Local" : "Configured"}</span>
@@ -190,7 +186,7 @@ function ProviderCard({ provider }: { provider: Workspace["provider"] }) {
           </p>
         )}
       </div>
-    </section>
+    </Panel>
   );
 }
 
@@ -450,8 +446,8 @@ function DomainsPage() {
       ) : domains.isPending ? (
         <Loading />
       ) : domains.data.length ? (
-        <div className="panel sending-table-wrap">
-          <table className="sending-table">
+        <div className="panel table-wrap">
+          <table className="stack-table">
             <caption className="sending-sr">Sender domains</caption>
             <thead>
               <tr>
@@ -476,10 +472,10 @@ function DomainsPage() {
                     </button>
                     {domain.state !== "enabled" && <Status value={domain.state} />}
                   </th>
-                  <td>
+                  <td data-label="Ownership">
                     <Status value={domain.ownership} />
                   </td>
-                  <td>
+                  <td data-label="Provider">
                     <Status
                       value={
                         domain.providerReady === true
@@ -492,7 +488,7 @@ function DomainsPage() {
                       }
                     />
                   </td>
-                  <td className="sending-table-action">
+                  <td className="table-action">
                     <button
                       className="btn ghost icon"
                       type="button"
@@ -676,8 +672,8 @@ function KeysPage() {
       ) : keys.isPending ? (
         <Loading />
       ) : keys.data.length ? (
-        <div className="panel sending-table-wrap">
-          <table className="sending-table">
+        <div className="panel table-wrap">
+          <table className="stack-table">
             <caption className="sending-sr">API keys</caption>
             <thead>
               <tr>
@@ -696,7 +692,7 @@ function KeysPage() {
                       {key.prefix ? `${key.prefix}…` : "No prefix"}
                     </small>
                   </th>
-                  <td>
+                  <td data-label="Scope">
                     <code className="mono">
                       {key.domainId
                         ? (domains.data?.find((domain) => domain.id === key.domainId)?.name ??
@@ -704,12 +700,12 @@ function KeysPage() {
                         : "Organization"}
                     </code>
                   </td>
-                  <td>
+                  <td data-label="Status">
                     <Status
                       value={key.revokedAt ? "revoked" : isActive(key) ? "active" : "expired"}
                     />
                   </td>
-                  <td>
+                  <td data-label="Last used">
                     {key.lastUsedAt ? (
                       <time dateTime={key.lastUsedAt}>{when(key.lastUsedAt)}</time>
                     ) : (
@@ -1241,6 +1237,19 @@ function OverviewPage() {
           {!org.dismissed ? (
             <section className="panel sending-checklist" aria-label="Setup checklist">
               <header className="sending-checklist-head">
+                <svg className="flight" viewBox="0 0 170 86" fill="none" aria-hidden="true">
+                  <path
+                    d="M3 68C65 80 76 30 53 39S61 98 119 38"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeDasharray="4 5"
+                    strokeLinecap="round"
+                  />
+                  <g stroke="currentColor" strokeLinejoin="round">
+                    <path d="M103 20 157 6 137 55 125 34Z" fill="var(--tint)" />
+                    <path d="m125 34 32-28-37 23 1 14 7-5" fill="currentColor" />
+                  </g>
+                </svg>
                 <div>
                   <p className="sending-kicker">First send</p>
                   <h2>Get started with Sendock</h2>
@@ -1327,11 +1336,7 @@ function OverviewPage() {
         <aside className="stack sending-sidebar">
           <ProviderCard provider={provider} />
           {(canDomains || canKeys || (canRead && receiptId)) && (
-            <section className="panel sending-aside" aria-label="Quick access">
-              <div className="sending-aside-head">
-                <ArrowUpRight size={16} aria-hidden="true" />
-                <h2>Quick access</h2>
-              </div>
+            <Panel title="Quick access" icon={ArrowUpRight}>
               <div className="sending-shortcuts">
                 {canDomains && (
                   <Link to="/$orgId/domains" params={params}>
@@ -1341,7 +1346,7 @@ function OverviewPage() {
                 )}
                 {canKeys && (
                   <Link to="/$orgId/keys" params={params}>
-                    <KeyRound size={15} aria-hidden="true" /> <span>API keys</span>
+                    <KeyRound size={15} aria-hidden="true" /> <span>API Keys</span>
                     <ArrowRight size={14} aria-hidden="true" />
                   </Link>
                 )}
@@ -1352,7 +1357,7 @@ function OverviewPage() {
                   </Link>
                 )}
               </div>
-            </section>
+            </Panel>
           )}
         </aside>
       </div>

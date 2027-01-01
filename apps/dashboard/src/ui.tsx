@@ -1,4 +1,12 @@
-import { CircleAlert, Inbox, LoaderCircle, Monitor, Moon, Sun } from "lucide-react";
+import {
+  CircleAlert,
+  Inbox,
+  LoaderCircle,
+  type LucideIcon,
+  Monitor,
+  Moon,
+  Sun,
+} from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { createContext, type ReactNode, useContext, useState } from "react";
 
@@ -35,6 +43,26 @@ export function Page({
   );
 }
 export { Dialog } from "./components/ui/dialog";
+export function Panel({
+  title,
+  icon: Icon,
+  children,
+}: {
+  title: string;
+  icon: LucideIcon;
+  children: ReactNode;
+}) {
+  return (
+    <section className="panel" aria-label={title}>
+      <header className="panel-head">
+        <Icon size={17} aria-hidden />
+        <h2>{title}</h2>
+      </header>
+      {children}
+    </section>
+  );
+}
+
 export function Empty({
   title,
   description,
