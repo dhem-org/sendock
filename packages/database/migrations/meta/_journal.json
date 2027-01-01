@@ -50,6 +50,20 @@
       "when": 1767744000000,
       "tag": "0006_auth",
       "breakpoints": false
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1767830400000,
+      "tag": "0007_suppression_filters",
+      "breakpoints": false
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1767916800000,
+      "tag": "0008_recent_emails",
+      "breakpoints": false
     }
   ]
 }

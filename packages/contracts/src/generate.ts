@@ -1,7 +1,7 @@
 import { writeFile } from "node:fs/promises";
 import { z } from "zod";
-import * as c from "./index.js";
 import { dashboardSpec } from "./dashboard-spec.js";
+import * as c from "./index.js";
 
 const schema = (value: z.ZodType) => z.toJSONSchema(value, { io: "input" });
 const models = {
@@ -159,7 +159,13 @@ const spec = {
         "listSuppressions",
         "suppressions:manage. Includes removed entries.",
         "SuppressionPage",
-        { parameters: page },
+        {
+          parameters: [
+            ...page,
+            { in: "query", name: "address", schema: schema(c.suppression.shape.address) },
+            { in: "query", name: "reason", schema: schema(c.suppression.shape.reason) },
+          ],
+        },
       ),
       post: operation("addSuppression", "suppressions:manage. Add a manual block.", "Suppression", {
         status: 201,

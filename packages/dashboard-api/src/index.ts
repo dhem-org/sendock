@@ -1,22 +1,23 @@
-import { Router, json, type Request, type Response } from "express";
-import { z } from "zod";
 import {
   acceptInvitation,
-  testEmail,
+  type DashboardSession,
   dashboardSession,
   invitation,
+  type ListInput,
   memberRole,
   newOrganization,
   onboarding,
   resourceId,
   team,
-  type DashboardSession,
-  type ListInput,
+  testEmail,
 } from "@sendock/contracts";
-import { createSendock, dashboardAuth, SendockError, type Sendock } from "@sendock/core";
+import { createSendock, dashboardAuth, type Sendock, SendockError } from "@sendock/core";
 import { apiErrors } from "@sendock/express";
+import { json, type Request, type Response, Router } from "express";
+import { z } from "zod";
 import type { Identity, teams } from "./teams.js";
-export { teams, type Identity } from "./teams.js";
+
+export { type Identity, teams } from "./teams.js";
 
 export type DashboardOptions = {
   uiOrigin: string;
@@ -222,6 +223,72 @@ export function dashboardAdapter(options: DashboardOptions): Router {
     const { api, ctx } = scope(res);
     await api.apiKeys.revoke(req.params.id, ctx);
     res.sendStatus(204);
+  });
+  scoped.get("/webhooks", async (req, res) => {
+    const { api, ctx } = scope(res);
+    res.status(200).json(await api.webhooks.list(req.query as ListInput, ctx));
+  });
+  scoped.post("/webhooks", async (req, res) => {
+    const { api, ctx } = scope(res);
+    res.status(201).json(await api.webhooks.create(req.body, ctx));
+  });
+  scoped.patch("/webhooks/:id", async (req, res) => {
+    const { api, ctx } = scope(res);
+    res.status(200).json(await api.webhooks.update(req.params.id, req.body, ctx));
+  });
+  scoped.delete("/webhooks/:id", async (req, res) => {
+    const { api, ctx } = scope(res);
+    await api.webhooks.delete(req.params.id, ctx);
+    res.sendStatus(204);
+  });
+  scoped.post("/webhooks/:id/rotate", async (req, res) => {
+    const { api, ctx } = scope(res);
+    res.status(200).json(await api.webhooks.rotate(req.params.id, ctx));
+  });
+  scoped.post("/webhooks/:id/test", async (req, res) => {
+    const { api, ctx } = scope(res);
+    res.status(202).json(await api.webhooks.test(req.params.id, ctx));
+  });
+  scoped.get("/webhooks/:id/deliveries", async (req, res) => {
+    const { api, ctx } = scope(res);
+    res.status(200).json(await api.webhooks.deliveries(req.params.id, req.query as ListInput, ctx));
+  });
+  scoped.get("/webhook-deliveries/:id/attempts", async (req, res) => {
+    const { api, ctx } = scope(res);
+    res.status(200).json(await api.webhooks.attempts(req.params.id, req.query as ListInput, ctx));
+  });
+  scoped.get("/webhook-deliveries/:id/payload", async (req, res) => {
+    const { api, ctx } = scope(res);
+    res.status(200).json(await api.webhooks.payload(req.params.id, ctx));
+  });
+  scoped.post("/webhook-deliveries/:id/replay", async (req, res) => {
+    const { api, ctx } = scope(res);
+    res.status(202).json(await api.webhooks.replay(req.params.id, ctx));
+  });
+  scoped.get("/webhook-deliveries/:id", async (req, res) => {
+    const { api, ctx } = scope(res);
+    res.status(200).json(await api.webhooks.delivery(req.params.id, ctx));
+  });
+  scoped.get("/suppressions", async (req, res) => {
+    const { api, ctx } = scope(res);
+    res.status(200).json(await api.suppressions.list(req.query as ListInput, ctx));
+  });
+  scoped.post("/suppressions", async (req, res) => {
+    const { api, ctx } = scope(res);
+    res.status(201).json(await api.suppressions.add(req.body, ctx));
+  });
+  scoped.delete("/suppressions/:id", async (req, res) => {
+    const { api, ctx } = scope(res);
+    await api.suppressions.remove(req.params.id, ctx);
+    res.sendStatus(204);
+  });
+  scoped.get("/usage", async (req, res) => {
+    const { api, ctx } = scope(res);
+    res.status(200).json(await api.usage.list(req.query, ctx));
+  });
+  scoped.get("/usage/summary", async (_, res) => {
+    const { api, ctx } = scope(res);
+    res.status(200).json(await api.usage.summary(ctx));
   });
   scoped.get("/emails", async (req, res) => {
     const { api, ctx } = scope(res);

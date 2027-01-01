@@ -1,12 +1,12 @@
 import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { randomBytes } from "node:crypto";
-import { Pool } from "pg";
 import { digest } from "@sendock/core";
 import { migrateDatabase, postgresDatabase } from "@sendock/database";
+import { Pool } from "pg";
 import { expect } from "vitest";
 
 async function run(connectionString: string, script: string, args: string[]) {
@@ -91,6 +91,12 @@ export async function checkBootstrap(admin: Pool, connectionString: string) {
       await client.query(await readFile("packages/database/migrations/0004_webhooks.sql", "utf8"));
       await client.query(await readFile("packages/database/migrations/0005_teams.sql", "utf8"));
       await client.query(await readFile("packages/database/migrations/0006_auth.sql", "utf8"));
+      await client.query(
+        await readFile("packages/database/migrations/0007_suppression_filters.sql", "utf8"),
+      );
+      await client.query(
+        await readFile("packages/database/migrations/0008_recent_emails.sql", "utf8"),
+      );
       expect(
         (await client.query("SELECT category,amount::int FROM sendock.usage_daily")).rows,
       ).toEqual([{ category: "accepted", amount: 1 }]);

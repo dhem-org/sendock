@@ -30,6 +30,20 @@ const resources = [
   "Acceptance",
   "Email",
   "EventPage",
+  "Webhook",
+  "WebhookPage",
+  "IssuedWebhook",
+  "CreateWebhook",
+  "UpdateWebhook",
+  "WebhookDelivery",
+  "WebhookDeliveryPage",
+  "WebhookAttemptPage",
+  "WebhookPayload",
+  "Suppression",
+  "SuppressionPage",
+  "AddSuppression",
+  "Usage",
+  "UsageSummary",
   "Error",
 ] as const;
 type Model = keyof typeof models | (typeof resources)[number];
@@ -57,6 +71,12 @@ function route(
       required: true,
       schema: { type: "string", format: "uuid" },
     });
+  if (output === "Usage")
+    parameters.push({
+      in: "query",
+      name: "days",
+      schema: { type: "integer", minimum: 1, maximum: 90, default: 30 },
+    });
   if (output === "EmailPage") {
     for (const [name, schema] of Object.entries(c.emailFilters.shape)) {
       parameters.push({
@@ -74,6 +94,9 @@ function route(
       },
       { in: "query", name: "after", schema: { type: "string", format: "uuid" } },
     );
+  if (output === "SuppressionPage")
+    for (const name of ["address", "reason"] as const)
+      parameters.push({ in: "query", name, schema: z.toJSONSchema(c.suppression.shape[name]) });
   if (input === "TestEmail")
     parameters.push({
       in: "header",
@@ -120,6 +143,57 @@ route("get", `${org}/emails`, "listEmails", "EmailPage");
 route("post", `${org}/emails`, "testSend", "Acceptance", "TestEmail", 202);
 route("get", `${org}/emails/{id}`, "getEmail", "Email");
 route("get", `${org}/emails/{id}/events`, "emailEvents", "EventPage");
+route("get", `${org}/webhooks`, "listWebhooks", "WebhookPage", undefined, 200);
+route("post", `${org}/webhooks`, "createWebhook", "IssuedWebhook", "CreateWebhook", 201);
+route("patch", `${org}/webhooks/{id}`, "updateWebhook", "Webhook", "UpdateWebhook", 200);
+route("delete", `${org}/webhooks/{id}`, "deleteWebhook", undefined, undefined, 204);
+route("post", `${org}/webhooks/{id}/rotate`, "rotateWebhook", "IssuedWebhook", undefined, 200);
+route("post", `${org}/webhooks/{id}/test`, "testWebhook", "WebhookDelivery", undefined, 202);
+route(
+  "get",
+  `${org}/webhooks/{id}/deliveries`,
+  "deliveriesWebhook",
+  "WebhookDeliveryPage",
+  undefined,
+  200,
+);
+route(
+  "get",
+  `${org}/webhook-deliveries/{id}/attempts`,
+  "attemptsWebhookDelivery",
+  "WebhookAttemptPage",
+  undefined,
+  200,
+);
+route(
+  "get",
+  `${org}/webhook-deliveries/{id}/payload`,
+  "payloadWebhookDelivery",
+  "WebhookPayload",
+  undefined,
+  200,
+);
+route(
+  "post",
+  `${org}/webhook-deliveries/{id}/replay`,
+  "replayWebhookDelivery",
+  "WebhookDelivery",
+  undefined,
+  202,
+);
+route(
+  "get",
+  `${org}/webhook-deliveries/{id}`,
+  "deliveryWebhookDelivery",
+  "WebhookDelivery",
+  undefined,
+  200,
+);
+route("get", `${org}/suppressions`, "listSuppressions", "SuppressionPage", undefined, 200);
+route("post", `${org}/suppressions`, "addSuppression", "Suppression", "AddSuppression", 201);
+route("delete", `${org}/suppressions/{id}`, "removeSuppression", undefined, undefined, 204);
+route("get", `${org}/usage`, "listUsage", "Usage", undefined, 200);
+route("get", `${org}/usage/summary`, "usageSummary", "UsageSummary", undefined, 200);
 export const dashboardSpec = {
   openapi: "3.1.0",
   info: {

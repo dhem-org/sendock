@@ -1,10 +1,12 @@
 import { z } from "zod";
+
+export * from "./dashboard.js";
 export * from "./management.js";
 export * from "./usage.js";
-export * from "./dashboard.js";
 export * from "./webhooks.js";
+
+import { pageQuery, resourceId } from "./management.js";
 import { webhookEvent } from "./webhooks.js";
-import { resourceId } from "./management.js";
 
 const address = z
   .email({
@@ -178,6 +180,11 @@ export const suppression = z.object({
   createdByKeyId: resourceId.nullable(),
   removedByKeyId: resourceId.nullable(),
 });
+export const suppressionFilters = pageQuery.extend({
+  address: address.optional(),
+  reason: suppression.shape.reason.optional(),
+});
+export type SuppressionFilters = z.output<typeof suppressionFilters>;
 export type Suppression = z.infer<typeof suppression>;
 export const suppressionPage = z.object({
   data: z.array(suppression),

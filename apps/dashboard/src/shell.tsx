@@ -13,7 +13,9 @@ import {
   useRouterState,
 } from "@tanstack/react-router";
 import {
+  Ban,
   Menu as Bars,
+  ChartColumn,
   Check,
   ChevronRight,
   ChevronsUpDown,
@@ -28,6 +30,7 @@ import {
   Settings2,
   ShieldCheck,
   Ticket,
+  WebhookIcon,
   X,
 } from "lucide-react";
 import { Dialog as Drawer } from "radix-ui";
@@ -36,7 +39,10 @@ import { toast } from "sonner";
 import { Center, Join } from "./account";
 import { Domains, Emails, Keys, Overview } from "./sending";
 import { Settings } from "./settings";
+import { Suppressions } from "./suppressions";
 import { Brand, Dialog, Divider, Empty, Item, Menu, Theme } from "./ui";
+import { Usage } from "./usage";
+import { Webhooks } from "./webhooks";
 import { type Requester, useSession, useWorkspace, Workspace } from "./workspace";
 
 const entries = [
@@ -44,6 +50,9 @@ const entries = [
   ["emails", "Emails", Mail, "emails:read"],
   ["domains", "Domains", Globe2, "domains:manage"],
   ["keys", "API Keys", KeyRound, "keys:manage"],
+  ["webhooks", "Webhooks", WebhookIcon, "webhooks:manage"],
+  ["suppressions", "Suppressions", Ban, "suppressions:manage"],
+  ["usage", "Usage", ChartColumn, "usage:read"],
   ["settings", "Settings", Settings2, null],
 ] as const;
 const root = createRootRoute({ component: Outlet, notFoundComponent: Home });
@@ -64,6 +73,13 @@ const router = createRouter({
     workspace.addChildren([
       createRoute({ getParentRoute: () => workspace, path: "overview", component: Overview }),
       emails,
+      createRoute({ getParentRoute: () => workspace, path: "usage", component: Usage }),
+      createRoute({
+        getParentRoute: () => workspace,
+        path: "suppressions",
+        component: Suppressions,
+      }),
+      createRoute({ getParentRoute: () => workspace, path: "webhooks", component: Webhooks }),
       createRoute({ getParentRoute: () => workspace, path: "domains", component: Domains }),
       createRoute({ getParentRoute: () => workspace, path: "keys", component: Keys }),
       createRoute({ getParentRoute: () => workspace, path: "settings", component: Settings }),

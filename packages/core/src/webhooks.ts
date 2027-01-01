@@ -1,28 +1,29 @@
+import { randomUUID } from "node:crypto";
 import {
-  createWebhook,
-  updateWebhook,
-  pageQuery,
   type CreateWebhook,
-  type UpdateWebhook,
-  type PageQuery,
+  createWebhook,
   type ListInput,
+  type PageQuery,
+  pageQuery,
+  type UpdateWebhook,
+  updateWebhook,
   type Webhook,
-  type WebhookDelivery,
   type WebhookAttempt,
+  type WebhookDelivery,
+  webhookPayload,
 } from "@sendock/contracts";
 import {
-  idOf,
-  found,
-  parse,
-  page,
-  SendockError,
   type Context,
+  found,
+  idOf,
+  page,
+  parse,
   type RequireAccess,
+  SendockError,
 } from "./access.js";
-import type { Queue, Metrics } from "./index.js";
+import type { Metrics, Queue } from "./index.js";
 import { webhookSigner } from "./webhook-signing.js";
-import { validateDestination, postWebhook, type TransportOptions } from "./webhook-transport.js";
-import { randomUUID } from "node:crypto";
+import { postWebhook, type TransportOptions, validateDestination } from "./webhook-transport.js";
 
 type Handoff = {
   org: string;
@@ -46,6 +47,7 @@ export interface WebhookStore {
   ): Promise<Webhook | null>;
   test(org: string, id: string): Promise<WebhookDelivery | null>;
   deliveries(org: string, id: string, query: PageQuery): Promise<WebhookDelivery[] | null>;
+  payload(org: string, id: string): Promise<string | null>;
   delivery(org: string, id: string): Promise<WebhookDelivery | null>;
   attempts(org: string, id: string, query: PageQuery): Promise<WebhookAttempt[] | null>;
   replay(org: string, id: string): Promise<WebhookDelivery | null>;
@@ -151,6 +153,10 @@ export function webhookService(
         const { org, db } = await access(ctx);
         const q = query(input);
         return page(found(await db.deliveries(org, idOf(id), q)), q.limit);
+      },
+      async payload(id: string, ctx: Context) {
+        const { org, db } = await access(ctx);
+        return webhookPayload.parse(JSON.parse(found(await db.payload(org, idOf(id)))));
       },
       async delivery(id: string, ctx: Context) {
         const { org, db } = await access(ctx);

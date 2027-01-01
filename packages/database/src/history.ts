@@ -1,9 +1,9 @@
 import type { Email, RecipientStatus, Suppression } from "@sendock/contracts";
 import { type HistoryStore, SendockError } from "@sendock/core";
-import { asc, desc, and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
-import { reputationGuard, enforceReputation } from "./usage.js";
 import { emails, events, outbox, recipients, suppressions as s } from "./schema.js";
+import { enforceReputation, reputationGuard } from "./usage.js";
 
 // A row lock cannot protect a missing suppression. Serialize checks and insertions
 // for each org/address; order batch locks consistently across overlapping emails.
@@ -57,11 +57,18 @@ const precedence: Record<RecipientStatus, number> = {
 
 export function historyStore(db: NodePgDatabase): HistoryStore {
   return {
-    async list(org, { after, limit }) {
+    async list(org, { after, limit, address, reason }) {
       const rows = await db
         .select()
         .from(s)
-        .where(and(eq(s.organizationId, org), after ? gt(s.id, after) : undefined))
+        .where(
+          and(
+            eq(s.organizationId, org),
+            address ? eq(s.address, address.toLowerCase()) : undefined,
+            reason ? eq(s.reason, reason) : undefined,
+            after ? gt(s.id, after) : undefined,
+          ),
+        )
         .orderBy(s.id)
         .limit(limit + 1);
       return rows.map(view);
@@ -89,6 +96,18 @@ export function historyStore(db: NodePgDatabase): HistoryStore {
     },
     async emails(org, { q, status, start, end, page = 1, sort }) {
       const order = sort === "asc" ? asc : desc;
+      // On unfiltered pages, bound the recipient aggregation to the indexed email slice.
+      const offset = (page - 1) * 20;
+      const slice =
+        !q && !status && !start && !end
+          ? db
+              .select({ id: emails.id })
+              .from(emails)
+              .where(eq(emails.organizationId, org))
+              .orderBy(order(emails.createdAt), order(emails.id))
+              .limit(21)
+              .offset(offset)
+          : undefined;
       // Match overall() on detail. Search after grouping so a matching address
       // never hides other recipients from the count or aggregate outcome.
       const outcome = sql<Email["status"]>`case
@@ -110,6 +129,7 @@ export function historyStore(db: NodePgDatabase): HistoryStore {
         .where(
           and(
             eq(emails.organizationId, org),
+            slice ? inArray(emails.id, slice) : undefined,
             start ? sql`${emails.createdAt} >= ${`${start}T00:00:00Z`}::timestamptz` : undefined,
             end
               ? sql`${emails.createdAt} < ${`${end}T00:00:00Z`}::timestamptz + interval '24 hours'`
@@ -128,7 +148,7 @@ export function historyStore(db: NodePgDatabase): HistoryStore {
         )
         .orderBy(order(emails.createdAt), order(emails.id))
         .limit(21)
-        .offset((page - 1) * 20);
+        .offset(slice ? 0 : offset);
       return {
         data: rows.slice(0, 20).map((row) => ({ ...row, createdAt: row.createdAt.toISOString() })),
         hasMore: rows.length > 20,

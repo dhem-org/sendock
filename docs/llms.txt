@@ -5,7 +5,7 @@
 ## Start here
 
 - [Quickstarts](../README.md): standalone Docker Compose and embedded Express
-- [Dashboard](dashboard.md): email history, domain checks, key lifecycle, owner setup, account SMTP, sessions, teams, Logto, static serving and Playwright
+- [Dashboard](dashboard.md): usage trends, webhook diagnostics, suppression history, email history, domain checks, key lifecycle, owner setup, account SMTP, sessions, teams, Logto, static serving and Playwright
 - [Dashboard OpenAPI](dashboard.openapi.json): private session-authenticated routes, not the developer API
 - [Embedding](embedding.md): composition, local processes and ownership
 - [Domains](domains.md): registration, TXT challenges, ownership vs provider readiness, suspension
