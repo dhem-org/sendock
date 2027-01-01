@@ -242,7 +242,7 @@
 .history-mobile-sort {
   display: none;
 }
-@media (max-width: 530px) {
+@container dashboard (max-width: 740px) {
   .history-mobile-sort {
     display: block;
   }

@@ -213,7 +213,7 @@ export function Activity() {
                 params={params}
                 search={{ messageId: mail.id }}
               >
-                {mail.subject}
+                {mail.subject || "(No subject)"}
               </Link>
               <Status value={mail.status} />
               <span className="muted">{when(mail.createdAt)}</span>

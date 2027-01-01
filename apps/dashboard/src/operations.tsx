@@ -35,7 +35,7 @@ export function Records<T extends { id: string }>({
     <div className="stack">
       {data.length ? (
         <div className="panel table-wrap">
-          <table className="stack-table [&_tbody_:is(th,td)]:whitespace-normal [&_tbody_:is(th,td)]:wrap-anywhere">
+          <table className="stack-table">
             <thead>
               <tr>
                 {columns.map((c) => (

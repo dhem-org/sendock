@@ -1359,7 +1359,8 @@ function OverviewPage() {
       eligible.some((domain) => domain.id === key.domainId),
   );
   const receiptId = sentId ?? org.lastEmailId;
-  const receipt = useReceipt(workspace, org.dismissed ? null : receiptId);
+  const showSetup = canSend && !org.dismissed;
+  const receipt = useReceipt(workspace, showSetup ? receiptId : null);
   const params = { orgId: org.id };
   const progress = useMutation({
     mutationFn: async (dismissed: boolean) => {
@@ -1492,7 +1493,7 @@ function OverviewPage() {
     <Page
       title="Overview"
       action={
-        org.dismissed ? (
+        canSend && org.dismissed ? (
           <button
             className="btn"
             type="button"
@@ -1507,7 +1508,7 @@ function OverviewPage() {
       {progress.error && <ErrorState error={progress.error} />}
       <div className="sending-overview">
         <div className="stack">
-          {!org.dismissed ? (
+          {showSetup ? (
             <section className="panel sending-checklist" aria-label="Setup checklist">
               <header className="sending-checklist-head">
                 <svg className="flight" viewBox="0 0 170 86" fill="none" aria-hidden="true">
@@ -1621,7 +1622,7 @@ function OverviewPage() {
                   </Link>
                 )}
                 {canRead && receiptId && (
-                  <Link to="/$orgId/emails" params={params}>
+                  <Link to="/$orgId/emails" params={params} search={{ messageId: receiptId }}>
                     <Mail size={15} aria-hidden="true" /> <span>Latest test email</span>
                     <ArrowRight size={14} aria-hidden="true" />
                   </Link>
@@ -1631,7 +1632,7 @@ function OverviewPage() {
           )}
         </aside>
       </div>
-      {!org.dismissed && allowed(org, "usage:read") && <Volume />}
+      {showSetup && allowed(org, "usage:read") && <Volume />}
       {canRead && <Activity />}
       {secret && <Secret credential={secret} close={() => setSecret(undefined)} />}
     </Page>
