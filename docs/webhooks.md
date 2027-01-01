@@ -43,7 +43,7 @@ admin -X PATCH -H 'Content-Type: application/json' -d '{"enabled":false}' "$BASE
 admin -X DELETE "$BASE/webhooks/$hook"
 ```
 
-Only the immediately preceding key participates in overlap. For a compromised secret, stop accepting it at the receiver immediately. Rotation is independent of subscriptions. `events` replaces the subscription list for future events. Disabling or changing `url` invalidates old work even after re-enabling. Delete clears credentials and URL, retaining scoped delivery history. Invalidated work becomes `cancelled` at claim. Already claimed requests cannot be recalled.
+Only the immediately preceding key participates in overlap. [Webhook retention](operations.md#retention) can remove its stored ciphertext after overlap ends. For a compromised secret, stop accepting it at the receiver immediately. Rotation is independent of subscriptions. `events` replaces the subscription list for future events. Disabling or changing `url` invalidates old work even after re-enabling. Delete clears credentials and URL, retaining scoped delivery history. Invalidated work becomes `cancelled` at claim. Already claimed requests cannot be recalled.
 
 ## Verify before parsing
 

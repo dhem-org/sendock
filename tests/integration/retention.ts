@@ -84,7 +84,22 @@ export function retentionTests(stack: () => Awaited<ReturnType<typeof start>>) {
       const original = await timeline();
       expect(original).toHaveLength(4);
       const policy = { batch: 10, contentDays: 2, historyDays: 5, webhookDays: 7, apply: true };
-      const none = { content: 0, history: 0, webhooks: 0 };
+      const none = { content: 0, history: 0, webhooks: 0, retiredSecrets: 0 };
+      await hooks.change(org, endpoint, { rotate: "replacement" });
+      const credentials = async () =>
+        (
+          await pool.query(
+            "SELECT secret, previous_secret, previous_until IS NULL AS cleared FROM sendock.webhooks WHERE id=$1",
+            [endpoint],
+          )
+        ).rows[0];
+      const overlap = { secret: "replacement", previous_secret: "fixture", cleared: false };
+      expect(await retentionBatch(pool, { batch: 1, apply: true, webhookDays: 15 })).toEqual(none);
+      expect(await credentials()).toEqual(overlap);
+      await pool.query(
+        "UPDATE sendock.webhooks SET previous_until=now()-interval '10 days' WHERE id=$1",
+        [endpoint],
+      );
       expect(await retentionBatch(pool, { batch: 1, apply: true })).toEqual(none);
       await expect(retentionBatch(pool, { ...policy, historyDays: 0 })).rejects.toThrow();
       const preview = execFileSync(process.execPath, ["apps/runtime/dist/retention.js"], {
@@ -101,12 +116,20 @@ export function retentionTests(stack: () => Awaited<ReturnType<typeof start>>) {
         content: 1,
         history: 4,
         webhooks: 1,
+        retiredSecrets: 1,
       });
+      expect(await credentials()).toEqual(overlap);
       expect(await timeline()).toEqual(original);
       expect(await retentionBatch(pool, { ...policy, batch: 1, historyDays: 15 })).toEqual({
         content: 1,
         history: 0,
         webhooks: 1,
+        retiredSecrets: 1,
+      });
+      expect(await credentials()).toEqual({
+        secret: "replacement",
+        previous_secret: null,
+        cleared: true,
       });
       expect(await retentionBatch(pool, { ...policy, batch: 2 })).toEqual({ ...none, history: 2 });
       expect(await retentionBatch(pool, policy)).toEqual({ ...none, history: 2 });

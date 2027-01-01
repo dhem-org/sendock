@@ -155,6 +155,19 @@ it("rejects a DNS change to a private address between validation and delivery", 
   expect(httpsRequest).not.toHaveBeenCalled();
 });
 
+it("rejects a mixed DNS answer on retry rather than reusing the first public address", async () => {
+  lookup
+    .mockResolvedValueOnce([publicV4])
+    .mockResolvedValueOnce([publicV4, { address: "fd00::1", family: 6 }]);
+  httpsRequest.mockImplementationOnce(() => {
+    throw new Error("connection failed");
+  });
+  await expect(postWebhook(publicUrl, "", {})).resolves.toEqual({ status: null, error: "network" });
+  await expect(postWebhook(publicUrl, "", {})).resolves.toEqual(unsafe);
+  expect(lookup).toHaveBeenCalledTimes(2);
+  expect(httpsRequest).toHaveBeenCalledTimes(1);
+});
+
 it("does not leak resolver errors", async () => {
   lookup.mockRejectedValue(new Error("private resolver detail"));
   await expect(validateDestination(publicUrl)).rejects.toMatchObject({

@@ -81,6 +81,10 @@ export function usageTests(stack: () => Awaited<ReturnType<typeof start>>) {
         billable: 0,
         failed: 1,
       });
+      // An ambiguous handoff is not billable yet, but cannot release capacity.
+      await configurePolicy(org, { daily: 3 }, "operator");
+      await expect(emails.send(msg, ctx)).rejects.toMatchObject({ code: "quota_exceeded" });
+      expect(await emails.send(mixed, replay)).toEqual(first);
       const feedback = {
         address: msg.to,
         messageId: crypto.randomUUID(),

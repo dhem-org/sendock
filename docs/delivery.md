@@ -11,7 +11,7 @@ Use `Authorization: Bearer <key>` with `emails:send` and an uncompressed JSON bo
 - `to` accepts one address or 1–50 distinct addresses, compared case-insensitively. Each gets an independent provider call and message; recipients don't see one another.
 - Subject: 1–255 characters without CR/LF. Text and HTML: up to 100,000 characters each. No extra fields, attachments or arbitrary headers.
 - Send an `Idempotency-Key` for every logical submission, including network retries. Use 1–128 letters, digits, underscores, dots, colons or hyphens. Omitting it creates a new email on every request.
-- [Sending policies](usage.md) can return 403 for suspension, sandbox or host restrictions and 429 with `Retry-After` seconds for throttling or exhausted quotas. Request throttles also apply to reads and retries. Quotas apply only to new unsuppressed recipients.
+- [Sending policies](usage.md) can return 403 for suspension, sandbox or host restrictions and 429 with `Retry-After` seconds for throttling or exhausted quotas. Request throttles also apply to reads and retries. Quotas apply only to new unsuppressed recipients. An `unknown` handoff still consumes quota, even though it is not yet billable.
 - A key belongs to an organization, not an API key or mount. Identical replays return the same `202 { "id": "…" }`; changing content or recipient order returns 409. One address and a one-element array are equivalent. Idempotency records do not expire in this version. Replays still require valid send authority and any domain restriction must match the original registration. An identical replay after disable or deletion returns the original ID, not a new send.
 
 ## GET /v1/emails/:id
