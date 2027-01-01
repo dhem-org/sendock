@@ -36,6 +36,21 @@ RETURNING id, organization_id, permissions;
 -- Review, then COMMIT or ROLLBACK.
 ```
 
+**Upgrading Milestone 3B:** stop old hosts, back up, run `bun run migrate` once and allow time for the [usage ledger](usage.md) backfill in 0003. Migration 0004 delivers only new events to new subscriptions. No existing credentials gain rights. To extend a reviewed full administrator, set psql variables `org_id` and `key_id`, then check exactly one expected row before committing. Adapt the list deliberately if granting only one permission.
+
+```sql
+BEGIN;
+UPDATE sendock.api_keys
+SET permissions = permissions || ARRAY['usage:read','webhooks:manage']
+WHERE organization_id = :'org_id' AND id = :'key_id'
+  AND domain_id IS NULL AND revoked_at IS NULL AND expires_at IS NULL
+  AND permissions @> ARRAY['emails:send','emails:read','domains:manage','domains:suspend',
+                           'keys:manage','domains:provision','suppressions:manage']
+  AND NOT permissions && ARRAY['usage:read','webhooks:manage']
+RETURNING id, organization_id, permissions;
+-- Review, then COMMIT or ROLLBACK.
+```
+
 ## Use the API
 
 The same commands work with the [embedded example](embedding.md) at `http://127.0.0.1:3001/api/sendock/v1`. Use TLS outside loopback, disable shell tracing, redact Authorization and response bodies in proxies, and never put tokens in URLs. This curl helper reads the header over stdin; it doesn't put the secret in curl's arguments.
@@ -70,7 +85,7 @@ admin -X DELETE "$BASE/api-keys/$key_id"
 
 ## Permissions
 
-Every key belongs to one organization. Specify an explicit, nonempty `permissions` array; nothing is implied. The bootstrap administrator has all seven permissions.
+Every key belongs to one organization. Specify an explicit, nonempty `permissions` array; nothing is implied. The bootstrap administrator has all nine permissions. It cannot change sending policy through HTTP.
 
 | Permission            | Allows                                                                                                      |
 | --------------------- | ----------------------------------------------------------------------------------------------------------- |
@@ -80,6 +95,8 @@ Every key belongs to one organization. Specify an explicit, nonempty `permission
 | `domains:suspend`     | With domain management, impose or lift suspensions and remove suspended domains.                            |
 | `domains:provision`   | With domain management, request creation of a missing provider identity for a proven registration.          |
 | `suppressions:manage` | Read suppression history, add manual blocks and remove individual active blocks within the organization.    |
+| `usage:read`          | Read organization usage, limits, mode, suspension and aggregate feedback rates.                             |
+| `webhooks:manage`     | Manage endpoints and subscriptions, rotate signing secrets, inspect attempts, test and replay.              |
 | `keys:manage`         | List and inspect organization key metadata. Create, rename, rotate or revoke within the caller's authority. |
 
 A key manager cannot delegate permissions it lacks or manage a more privileged credential, including by rotating it. Optional `expiresAt` must be a future ISO timestamp with a time zone. A time-limited issuer must set an expiration no later than its own. Domain-bound grants cannot administer keys or read organization-wide history. Human identity, membership and policy remain [host responsibilities](embedding.md); an authenticated user alone grants no access.

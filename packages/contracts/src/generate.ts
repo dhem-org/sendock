@@ -22,6 +22,17 @@ const models = {
   ApiKey: c.apiKey,
   IssuedKey: c.issuedKey,
   KeyPage: c.keyPage,
+  Usage: c.usage,
+  UsageSummary: c.usageSummary,
+  Webhook: c.webhook,
+  IssuedWebhook: c.issuedWebhook,
+  CreateWebhook: c.createWebhook,
+  UpdateWebhook: c.updateWebhook,
+  WebhookPage: c.webhookPage,
+  WebhookPayload: c.webhookPayload,
+  WebhookDelivery: c.webhookDelivery,
+  WebhookDeliveryPage: c.webhookDeliveryPage,
+  WebhookAttemptPage: c.webhookAttemptPage,
 };
 type Model = keyof typeof models;
 const content = (name: Model) => ({
@@ -72,6 +83,18 @@ function operation(
         : {}),
       ...(conflict ? { 409: error(conflict) } : {}),
       ...(input ? { 413: error("JSON exceeds 256 KiB") } : {}),
+      429: {
+        ...error("Request burst or recipient quota exceeded"),
+        headers: {
+          "Retry-After": {
+            description: "Seconds until refill or UTC reset",
+            schema: { type: "integer", minimum: 1 },
+          },
+        },
+      },
+      ...(description.startsWith("webhooks:manage")
+        ? { 503: error("Webhook service not configured") }
+        : {}),
       500: error("Internal error"),
     },
   };
@@ -79,7 +102,7 @@ function operation(
 const conflict = "Ownership conflict or concurrent state change";
 const spec = {
   openapi: "3.1.0",
-  info: { title: "Sendock", version: "1.2.0" },
+  info: { title: "Sendock", version: "1.3.0" },
   servers: [{ url: "/v1" }],
   security: [{ bearer: [] }],
   components: {
@@ -87,6 +110,24 @@ const spec = {
     schemas: Object.fromEntries(
       Object.entries(models).map(([name, value]) => [name, schema(value)]),
     ),
+  },
+  webhooks: {
+    lifecycle: {
+      post: {
+        operationId: "receiveWebhook",
+        security: [],
+        description:
+          "Standard Webhooks v1. Authenticate the raw bytes before parsing and deduplicate by webhook-id. No ordering guarantee.",
+        parameters: ["webhook-id", "webhook-timestamp", "webhook-signature"].map((name) => ({
+          name,
+          in: "header",
+          required: true,
+          schema: { type: "string" },
+        })),
+        requestBody: { required: true, content: content("WebhookPayload") },
+        responses: { "2XX": { description: "Durably received or already processed" } },
+      },
+    },
   },
   paths: {
     "/emails": {
@@ -209,6 +250,104 @@ const spec = {
         "keys:manage. Replace token without changing scope or expiration.",
         "IssuedKey",
         { parameters: id, conflict: "Expired, revoked or concurrently rotated" },
+      ),
+    },
+    "/usage": {
+      get: operation(
+        "listUsage",
+        "usage:read. Daily intake cohorts, newest UTC day first.",
+        "Usage",
+        {
+          parameters: [
+            {
+              name: "days",
+              in: "query",
+              schema: { type: "integer", minimum: 1, maximum: 90, default: 30 },
+            },
+          ],
+        },
+      ),
+    },
+    "/usage/summary": {
+      get: operation(
+        "usageSummary",
+        "usage:read. Current UTC day, month, limits and reputation.",
+        "UsageSummary",
+      ),
+    },
+    "/webhooks": {
+      post: operation(
+        "createWebhook",
+        "webhooks:manage. Public HTTPS only; save the secret now.",
+        "IssuedWebhook",
+        { input: "CreateWebhook", status: 201, conflict: "Active endpoint limit reached" },
+      ),
+      get: operation(
+        "listWebhooks",
+        "webhooks:manage. Active and disabled endpoints.",
+        "WebhookPage",
+        { parameters: page },
+      ),
+    },
+    "/webhooks/{id}": {
+      get: operation("getWebhook", "webhooks:manage. Metadata only.", "Webhook", {
+        parameters: id,
+      }),
+      patch: operation(
+        "updateWebhook",
+        "webhooks:manage. Disable with enabled=false. URL changes and disable invalidate pending work.",
+        "Webhook",
+        { parameters: id, input: "UpdateWebhook", conflict: "Active endpoint limit reached" },
+      ),
+      delete: operation(
+        "deleteWebhook",
+        "webhooks:manage. Retire endpoint and clear credentials.",
+        null,
+        { parameters: id, status: 204 },
+      ),
+    },
+    "/webhooks/{id}/test": {
+      post: operation("testWebhook", "webhooks:manage. Enqueue webhook.test.", "WebhookDelivery", {
+        parameters: id,
+        status: 202,
+        conflict: "Disabled endpoint",
+      }),
+    },
+    "/webhooks/{id}/rotate": {
+      post: operation(
+        "rotateWebhook",
+        "webhooks:manage. Replace signing secret with five-minute overlap.",
+        "IssuedWebhook",
+        { parameters: id },
+      ),
+    },
+    "/webhooks/{id}/deliveries": {
+      get: operation(
+        "listWebhookDeliveries",
+        "webhooks:manage. Delivery history.",
+        "WebhookDeliveryPage",
+        { parameters: [...id, ...page] },
+      ),
+    },
+    "/webhook-deliveries/{id}": {
+      get: operation("getWebhookDelivery", "webhooks:manage. Delivery state.", "WebhookDelivery", {
+        parameters: id,
+      }),
+    },
+    "/webhook-deliveries/{id}/attempts": {
+      get: operation(
+        "listWebhookAttempts",
+        "webhooks:manage. Individual attempt diagnostics.",
+        "WebhookAttemptPage",
+        { parameters: [...id, ...page] },
+      ),
+    },
+    "/webhook-deliveries/{id}/replay": {
+      post: operation(
+        "replayWebhook",
+        "webhooks:manage. Retry a terminal failure with the same payload and ID.",
+        "WebhookDelivery",
+        { parameters: id, status: 202, conflict: "Not failed or endpoint no longer eligible" },
       ),
     },
   },

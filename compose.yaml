@@ -54,6 +54,7 @@ services:
     environment:
       <<: *db
       SENDOCK_HOST: 0.0.0.0
+      SENDOCK_WEBHOOK_KEY: ${SENDOCK_WEBHOOK_KEY:-}
     pull_policy: never
     depends_on:
       setup: { condition: service_completed_successfully }
@@ -76,6 +77,10 @@ services:
     environment:
       <<: *db
       REDIS_URL: redis://redis:6379
+      SENDOCK_WEBHOOK_KEY: ${SENDOCK_WEBHOOK_KEY:-}
+      SENDOCK_WEBHOOK_CONCURRENCY: ${SENDOCK_WEBHOOK_CONCURRENCY:-5}
+      SENDOCK_WEBHOOK_TIMEOUT_MS: ${SENDOCK_WEBHOOK_TIMEOUT_MS:-5000}
+      SENDOCK_WEBHOOK_ATTEMPTS: ${SENDOCK_WEBHOOK_ATTEMPTS:-8}
       SMTP_HOST: mailpit
       SMTP_PORT: 1025
     stop_grace_period: 60s

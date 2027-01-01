@@ -2,6 +2,7 @@ import type { RecipientStatus, Suppression } from "@sendock/contracts";
 import { type HistoryStore, SendockError } from "@sendock/core";
 import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
+import { reputationGuard, enforceReputation } from "./usage.js";
 import { emails, events, outbox, recipients, suppressions as s } from "./schema.js";
 
 // A row lock cannot protect a missing suppression. Serialize checks and insertions
@@ -142,6 +143,9 @@ export function historyStore(db: NodePgDatabase): HistoryStore {
           (recipient.messageId !== null && recipient.messageId !== messageId)
         )
           throw new Error("Conflicting feedback");
+        const risk = (status === "bounced" && reason === "hard_bounce") || status === "complained";
+        const state = await reputationGuard(tx, recipient.emailId);
+        if (risk) await lockAddresses(tx, organizationId, [address]);
         const [inserted] = await tx
           .insert(events)
           .values({
@@ -173,12 +177,12 @@ export function historyStore(db: NodePgDatabase): HistoryStore {
           (status === "bounced" && reason === "hard_bounce") ||
           (status === "complained" && reason === "complaint")
         ) {
-          await lockAddresses(tx, organizationId, [address]);
           await tx
             .insert(s)
             .values({ organizationId, address, reason, recipientId })
             .onConflictDoNothing();
         }
+        if (state) await enforceReputation(tx, state, recipientId, inserted.id);
         return true;
       });
     },

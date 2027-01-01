@@ -1,4 +1,6 @@
+import type { SendingRule } from "./index.js";
 import { randomUUID } from "node:crypto";
+import { reputationGuard, enforceReputation, sendingState, allowed } from "./usage.js";
 import { blocks } from "./history.js";
 import type { Database } from "@sendock/core";
 import { and, eq, lte, sql } from "drizzle-orm";
@@ -8,6 +10,7 @@ import { eligible } from "./domains.js";
 
 export function dispatchStore(
   db: NodePgDatabase,
+  sendingRule?: SendingRule,
 ): Pick<Database, "reserveBatch" | "claim" | "finish"> {
   return {
     async reserveBatch() {
@@ -60,14 +63,28 @@ export function dispatchStore(
                 )
                 .for("share")
             : [];
-        const block = sender
+        const state = sender ? await sendingState(tx, email.organizationId, "share") : null;
+        const eligiblePolicy =
+          state &&
+          !state.suspended &&
+          state.sendingGeneration === email.sendingGeneration &&
+          allowed(state.policy, recipient.address) &&
+          (!sendingRule ||
+            sendingRule({
+              organizationId: email.organizationId,
+              from: email.from,
+              to: recipient.address,
+            }) === true);
+        const block = eligiblePolicy
           ? (await blocks(tx, email.organizationId, [recipient.address])).get(
               recipient.address.toLowerCase(),
             )
           : undefined;
-        if (!sender || block) {
+        if (!eligiblePolicy || block) {
           const status = expired ? "unknown" : block ? "suppressed" : "failed";
-          const reason = expired ? "handoff_expired" : (block ?? "domain_ineligible");
+          const reason = expired
+            ? "handoff_expired"
+            : (block ?? (sender ? "policy_ineligible" : "domain_ineligible"));
           await tx
             .update(recipients)
             .set({ status, reason, updatedAt: sql`now()` })
@@ -119,14 +136,17 @@ export function dispatchStore(
           return;
         if (current.messageId && current.messageId !== messageId && messageId)
           throw new Error("Conflicting submission");
+        const state = status === "submitted" ? await reputationGuard(tx, current.emailId) : null;
         // Feedback or handoff expiry can beat the send response. Retain late
         // evidence without downgrading delivery or resurrecting a retry.
         if (!job) {
           if (status !== "submitted") return;
-          await tx
+          const [late] = await tx
             .insert(events)
             .values({ recipientId, status, attempt, messageId })
-            .onConflictDoNothing();
+            .onConflictDoNothing()
+            .returning({ id: events.id });
+          if (state && late) await enforceReputation(tx, state, recipientId, late.id);
           if (current.status === "unknown")
             await tx
               .update(recipients)
@@ -145,7 +165,11 @@ export function dispatchStore(
             correlationId: status === "submitted" || status === "unknown" ? correlationId : null,
           })
           .where(eq(recipients.id, recipientId));
-        await tx.insert(events).values({ recipientId, status, attempt, reason, messageId });
+        const [inserted] = await tx
+          .insert(events)
+          .values({ recipientId, status, attempt, reason, messageId })
+          .returning({ id: events.id });
+        if (state && inserted) await enforceReputation(tx, state, recipientId, inserted.id);
         if (status === "deferred") {
           const due = sql`now() + ${retrySeconds} * interval '1 second'`;
           await tx.update(outbox).set({ runAt: due, relayAt: due }).where(match);

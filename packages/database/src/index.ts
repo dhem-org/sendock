@@ -10,6 +10,8 @@ import { domains, emails, events, outbox, recipients, requests } from "./schema.
 import { domainStore, eligible } from "./domains.js";
 import { keyStore, lookupKey } from "./keys.js";
 import { historyStore, blocks } from "./history.js";
+import { webhookStore } from "./webhooks.js";
+import { usageStore, allowed, sendingState, checkQuota } from "./usage.js";
 import { dispatchStore } from "./dispatch.js";
 
 export async function migrateDatabase(pool: Pool) {
@@ -26,14 +28,24 @@ function overall(first: RecipientStatus, states: RecipientStatus[]): Email["stat
     : "partial";
 }
 
-export function postgresDatabase(pool: Pool): Database {
+// Optional synchronous host ceiling. Keep it pure: called under transaction
+// locks at admission and immediately before handoff, never for replays.
+export type SendingRule = (
+  recipient: Readonly<{ organizationId: string; from: string; to: string }>,
+) => boolean;
+export function postgresDatabase(
+  pool: Pool,
+  { sendingRule }: { sendingRule?: SendingRule } = {},
+): Database {
   const db = drizzle(pool);
   return {
     domains: domainStore(db),
     history: historyStore(db),
     keys: keyStore(db),
+    usage: usageStore(db),
+    webhooks: webhookStore(db),
     findKey: lookupKey(db),
-    ...dispatchStore(db),
+    ...dispatchStore(db, sendingRule),
     async accept(organizationId, message, request, domainId, policy) {
       return db.transaction(async (tx) => {
         const id = randomUUID();
@@ -85,14 +97,31 @@ export function postgresDatabase(pool: Pool): Database {
             "Check exact sender domain, key scope, verification, state and provider requirements.",
           );
         const { to, ...content } = message;
+        const state = await sendingState(tx, organizationId, "no key update");
+        if (state.suspended)
+          throw new SendockError("sending_suspended", "Contact your sending administrator.");
+        if (to.some((address) => !allowed(state.policy, address)))
+          throw new SendockError(
+            "sandbox_restricted",
+            "Sandbox requires every recipient to be allowlisted.",
+          );
+        if (
+          sendingRule &&
+          to.some(
+            (address) => sendingRule({ organizationId, from: message.from, to: address }) !== true,
+          )
+        )
+          throw new SendockError("forbidden", "Recipient denied by host sending policy.");
+        const denied = await blocks(tx, organizationId, to);
+        await checkQuota(tx, organizationId, state.policy, to.length - denied.size);
         await tx.insert(emails).values({
+          sendingGeneration: state.sendingGeneration,
           id,
           organizationId,
           ...content,
           domainId: sender.id,
           domainGeneration: sender.generation,
         });
-        const denied = await blocks(tx, organizationId, to);
         const rows = await tx
           .insert(recipients)
           .values(

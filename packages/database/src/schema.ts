@@ -1,11 +1,25 @@
 import {
+  type Webhook,
+  type WebhookDelivery,
+  type WebhookAttempt,
+  type SendingPolicy,
   type Domain,
   type Suppression,
   type DeliveryReason,
   recipientStates,
 } from "@sendock/contracts";
 import type { Permission } from "@sendock/core";
-import { boolean, bigint, integer, pgSchema, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import {
+  jsonb,
+  date,
+  boolean,
+  bigint,
+  integer,
+  pgSchema,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
 
 const s = pgSchema("sendock");
 const time = (name: string) => timestamp(name, { withTimezone: true });
@@ -15,6 +29,39 @@ const status = s.enum("recipient_status", recipientStates);
 export const organizations = s.table("organizations", {
   id: uuid().defaultRandom().primaryKey(),
   name: text().notNull(),
+  policy: jsonb("sending_policy")
+    .$type<SendingPolicy>()
+    .notNull()
+    .default({ mode: "production", allow: [] }),
+  suspended: boolean().notNull().default(false),
+  sendingGeneration: integer("sending_generation").notNull().default(0),
+});
+export const policyAudit = s.table("policy_audit", {
+  id: bigint({ mode: "bigint" }).primaryKey().generatedAlwaysAsIdentity(),
+  organizationId: org(),
+  createdAt: time("created_at").notNull().defaultNow(),
+  actor: text().notNull(),
+  action: text().notNull(),
+  details: jsonb().notNull(),
+});
+export const buckets = s.table("request_buckets", {
+  organizationId: org(),
+  scope: text().notNull(),
+  availableAt: time("available_at").notNull(),
+});
+const usageColumns = () => ({
+  organizationId: org(),
+  day: date().notNull(),
+  category: text().notNull(),
+});
+export const ledger = s.table("usage_ledger", {
+  ...usageColumns(),
+  recipientId: recipientId(),
+  eventId: bigint("event_id", { mode: "bigint" }).notNull(),
+});
+export const daily = s.table("usage_daily", {
+  ...usageColumns(),
+  amount: bigint({ mode: "number" }).notNull(),
 });
 export const keys = s.table("api_keys", {
   digest: text().primaryKey(),
@@ -47,6 +94,7 @@ export const emails = s.table("emails", {
   id: uuid().defaultRandom().primaryKey(),
   organizationId: org(),
   domainId: uuid("domain_id"),
+  sendingGeneration: integer("sending_generation").notNull().default(0),
   domainGeneration: integer("domain_generation").default(0).notNull(),
   from: text("sender").notNull(),
   subject: text().notNull(),
@@ -94,6 +142,43 @@ export const suppressions = s.table("suppressions", {
   createdByKeyId: uuid("created_by_key_id"),
   removedAt: time("removed_at"),
   removedByKeyId: uuid("removed_by_key_id"),
+});
+export const webhooks = s.table("webhooks", {
+  id: uuid().primaryKey(),
+  organizationId: org(),
+  url: text().notNull(),
+  events: text().array().$type<Webhook["events"]>().notNull(),
+  enabled: boolean().notNull().default(true),
+  generation: integer().notNull().default(0),
+  secret: text(),
+  previousSecret: text("previous_secret"),
+  previousUntil: time("previous_until"),
+  createdAt: time("created_at").defaultNow().notNull(),
+  deletedAt: time("deleted_at"),
+});
+export const deliveries = s.table("webhook_deliveries", {
+  id: uuid().defaultRandom().primaryKey(),
+  endpointId: uuid("endpoint_id").notNull(),
+  generation: integer().notNull(),
+  eventId: uuid("event_id").notNull(),
+  type: text().$type<WebhookDelivery["type"]>().notNull(),
+  payload: text().notNull(),
+  status: text().$type<WebhookDelivery["status"]>().default("pending").notNull(),
+  attempts: integer().default(0).notNull(),
+  replays: integer().default(0).notNull(),
+  cycleAttempts: integer("cycle_attempts").default(0).notNull(),
+  createdAt: time("created_at").defaultNow().notNull(),
+  runAt: time("run_at").defaultNow(),
+  relayAt: time("relay_at").defaultNow(),
+});
+export const attempts = s.table("webhook_attempts", {
+  id: uuid().defaultRandom().primaryKey(),
+  deliveryId: uuid("delivery_id").notNull(),
+  attempt: integer().notNull(),
+  startedAt: time("started_at").defaultNow().notNull(),
+  finishedAt: time("finished_at"),
+  httpStatus: integer("http_status"),
+  error: text().$type<WebhookAttempt["error"]>(),
 });
 export const outbox = s.table("outbox", {
   recipientId: recipientId().primaryKey(),

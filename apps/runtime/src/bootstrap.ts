@@ -16,6 +16,8 @@ const permissions: Permission[] = [
   "keys:manage",
   "suppressions:manage",
   "domains:provision",
+  "usage:read",
+  "webhooks:manage",
 ];
 
 await databaseTask(async (pool) => {
