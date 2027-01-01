@@ -10,6 +10,10 @@
     "examples/*"
   ],
   "scripts": {
+    "sendock": "tsc -b apps/tools && node apps/tools/dist/cli.js",
+    "mcp": "tsc -b apps/tools && node apps/tools/snapshot.mjs && node apps/tools/dist/mcp.js",
+    "tools:pack": "tsc -b apps/tools && node apps/tools/snapshot.mjs && bun apps/tools/pack.mjs",
+    "tools:check": "bun run tools:pack && node apps/tools/check.mjs",
     "build": "tsc -b && bun run dashboard:build",
     "typecheck": "tsc -b && tsc --noEmit -p tests && tsc --noEmit -p apps/dashboard",
     "lint": "biome lint .",

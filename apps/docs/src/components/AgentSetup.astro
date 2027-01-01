@@ -1,0 +1,60 @@
+---
+interface Props {
+  mcp?: boolean;
+}
+---
+<section class="agent-setup" aria-label="Agent installation">
+  <slot />
+  {Astro.props.mcp && (
+    <details>
+      <summary>Install in Cursor or VS Code</summary>
+      <label for="server-path">Absolute path to the installed mcp.js</label>
+      <input id="server-path" placeholder="/path/to/node_modules/@sendock/mcp/mcp.js" autocomplete="off" spellcheck="false" />
+      <p aria-live="polite">Enter a local path to enable installation links.</p>
+      <div hidden><a id="cursor-install">Install in Cursor</a> · <a id="vscode-install">Install in VS Code</a></div>
+    </details>
+  )}
+</section>
+<style>
+  .agent-setup :global([role=tablist]) {
+    flex-wrap: wrap;
+    gap: .4rem;
+    border: none;
+    padding: .25rem;
+  }
+  .agent-setup :global([role=tab]) {
+    font-size: var(--sl-text-sm);
+    padding: .4rem .7rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: .5rem;
+    box-shadow: none;
+  }
+  .agent-setup :global([role=tab][aria-selected=true]) {
+    background: var(--sl-color-accent-low);
+    color: var(--sl-color-accent-high);
+    border-color: currentColor;
+  }
+  details { font-size: var(--sl-text-sm); }
+  label, input { display:block; margin-top:.6rem; }
+  input { width:100%; font:inherit; background:var(--sl-color-bg); color:inherit; padding:.6rem; border:1px solid var(--sl-color-gray-4); border-radius:.4rem; }
+</style>
+<script>
+  const path = document.querySelector<HTMLInputElement>('#server-path');
+  path?.addEventListener('input', () => {
+    const file = path.value;
+    const valid = /^(?:\/|[a-z]:[\\/])(?:.*[\\/])?mcp\.js$/i.test(file);
+    const cursor = document.querySelector<HTMLAnchorElement>('#cursor-install')!;
+    const vscode = document.querySelector<HTMLAnchorElement>('#vscode-install')!;
+    cursor.parentElement!.hidden = !valid;
+    path.nextElementSibling!.textContent = valid ? 'Review the local Node command in your editor.' : 'Enter an absolute path ending in mcp.js.';
+    if (!valid) {
+      cursor.removeAttribute('href');
+      vscode.removeAttribute('href');
+      return;
+    }
+    const server = { command: 'node', args: [file] };
+    const bytes = new TextEncoder().encode(JSON.stringify(server));
+    cursor.href = `cursor://anysphere.cursor-deeplink/mcp/install?name=sendock&config=${encodeURIComponent(btoa(String.fromCharCode(...bytes)))}`;
+    vscode.href = `vscode:mcp/install?${encodeURIComponent(JSON.stringify({ name: 'sendock', ...server }))}`;
+  });
+</script>

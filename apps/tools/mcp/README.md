@@ -1,0 +1,12 @@
+# @sendock/mcp
+
+Read-only offline Sendock documentation and public OpenAPI over MCP stdio. Local preview, **not published**. Install a trusted archive with Node.js 24 and npm in a separate directory:
+
+```sh
+npm install --ignore-scripts /absolute/path/sendock-mcp-0.1.0.tgz
+./node_modules/.bin/sendock-mcp
+```
+
+Set the MCP client command to the absolute path of the installed binary with no arguments or environment settings. It waits for JSON-RPC on stdin. List tools and try `discover_api` with `name: sendEmail`. No network or account access. Replace the package and restart to refresh the snapshot.
+
+See [setup and troubleshooting](https://sendock.dhem.io/docs/agents/). Tool licensing is pending; do not publish.

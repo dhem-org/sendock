@@ -1,0 +1,24 @@
+{
+  "name": "@sendock/cli",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Sendock email CLI with Compose diagnostics and webhook verification",
+  "type": "module",
+  "bin": {
+    "sendock": "cli.js"
+  },
+  "files": [
+    "cli.js",
+    "SDK-LICENSE"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dhem-org/sendock.git",
+    "directory": "apps/tools"
+  },
+  "homepage": "https://sendock.dhem.io/docs/cli/",
+  "bugs": "https://github.com/dhem-org/sendock/issues"
+}

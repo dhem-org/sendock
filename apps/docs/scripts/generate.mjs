@@ -1,6 +1,6 @@
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { guides, operations, site, source } from "./catalog.mjs";
+import { guides, operations, site, source, publicGuide, publicMarkdown } from "./catalog.mjs";
 import { example } from "./examples.mjs";
 import { operationPage, reference, tabs } from "./reference.mjs";
 
@@ -38,45 +38,39 @@ function page(slug, title, markdown, mdx) {
       description: "Send transactional email from Node.js or Express 5 with Sendock.",
     }),
   };
-  const imports = mdx
-    ? `import {Tabs, TabItem} from "@astrojs/starlight/components";\n${slug ? 'import Explorer from "../../../../components/Explorer.astro";' : ""}`
-    : "";
+  const agentPage = slug === "agents" || slug === "skills";
+  const imports = agentPage
+    ? `import {Tabs, TabItem} from "@astrojs/starlight/components";\nimport AgentSetup from "../../../components/AgentSetup.astro";`
+    : mdx
+      ? `import {Tabs, TabItem} from "@astrojs/starlight/components";\n${slug ? 'import Explorer from "../../../../components/Explorer.astro";' : ""}`
+      : "";
   save(
     `${content}/${path}${slug ? "" : "/index"}.${mdx ? "mdx" : "md"}`,
     `---\n${JSON.stringify(frontmatter)}\n---\n${imports}\n\n${mdx ?? markdown}`,
   );
-  const raw = `# ${title}\n\n${markdown}`
-    .replaceAll("](#", `](${site}/${path}/#`)
-    .replace(/\]\(\/(docs\b|openapi\.json|llms(?:-full)?\.txt)/g, `](${site}/$1`);
-  if (/dashboard\.openapi|\/api\/dashboard|repo-only:/.test(raw))
-    throw new Error(`Private guide content: ${path}`);
+  const raw = publicMarkdown(path, title, markdown);
   save(`${assets}/${path}.md`, raw);
   index.push(`- [${title}](${site}/${path}.md)`);
   full.push(raw);
 }
 function guide(slug) {
-  let text;
-  if (slug === "quickstart") {
-    const readme = readFileSync("../../README.md", "utf8");
-    const end = readme.indexOf("## Development and reference");
-    if (end < 0) throw new Error("Missing end of public README quickstart");
-    text = readme
-      .slice(0, end)
-      .replace("# Sendock", "# Quickstart")
-      .replaceAll("](docs/", "](")
-      .replaceAll("](examples/", "](../examples/");
-  } else text = readFileSync(`../../docs/${slug}.md`, "utf8");
-  const [heading, ...body] = text.split("\n");
-  if (!heading.startsWith("# ")) throw new Error(`Missing title: ${slug}`);
-  const markdown = body
-    .join("\n")
-    .replace(/<!-- repo-only:start -->[\s\S]*?<!-- repo-only:end -->/g, "")
-    .replaceAll("](../README.md)", "](/docs/quickstart/)")
-    .replace(/\]\(([a-z-]+)\.md(?=[#)])/g, "](/docs/$1/")
-    .replaceAll("](openapi.json)", "](/openapi.json)")
-    .replaceAll("](../", "](https://github.com/dhem-org/sendock/blob/main/")
-    .trim();
-  page(slug, heading.slice(2), markdown);
+  const { title, markdown } = publicGuide(slug);
+  if (slug !== "agents" && slug !== "skills") return page(slug, title, markdown);
+  // Keep every choice in plain Markdown; turn only the agent section into synced tabs.
+  const mdx = markdown.replace(
+    /(## Choose your agent\n[\s\S]*?)\n### ([\s\S]+?)(?=\n## )/,
+    (_, intro, section) => {
+      const choices = section
+        .trim()
+        .split("\n### ")
+        .map((choice) => {
+          const [label, ...body] = choice.split("\n");
+          return `<TabItem label="${label}">\n\n${body.join("\n").trim()}\n\n</TabItem>`;
+        });
+      return `${intro}\n<AgentSetup ${slug === "agents" ? "mcp" : ""}>\n<Tabs syncKey="sendock-agent">\n${choices.join("\n")}\n</Tabs>\n</AgentSetup>\n`;
+    },
+  );
+  page(slug, title, markdown, mdx);
 }
 const send = operations.find((op) => op.operationId === "sendEmail");
 const start = `Send transactional email from Node.js or mount the same API in Express 5.\n\n[Quickstart](/docs/quickstart/) · [API reference](/docs/reference/)`;
