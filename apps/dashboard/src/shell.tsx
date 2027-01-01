@@ -4,6 +4,7 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
+  lazyRouteComponent,
   Link,
   Navigate,
   Outlet,
@@ -20,6 +21,7 @@ import {
   ChevronRight,
   ChevronsUpDown,
   Command,
+  CreditCard,
   Globe2,
   KeyRound,
   LayoutGrid,
@@ -50,6 +52,7 @@ import { Settings } from "./settings";
 import { Suppressions } from "./suppressions";
 import { Brand, Dialog, Divider, Empty, Item, Menu, Theme } from "./ui";
 import { Usage } from "./usage";
+import { useBilling } from "./use-billing";
 import { Webhooks } from "./webhooks";
 import { type Requester, useSession, useWorkspace, Workspace } from "./workspace";
 
@@ -61,6 +64,7 @@ const entries = [
   ["webhooks", "Webhooks", WebhookIcon, "webhooks:manage"],
   ["suppressions", "Suppressions", Ban, "suppressions:manage"],
   ["usage", "Usage", ChartColumn, "usage:read"],
+  ["billing", "Billing", CreditCard, null],
   ["settings", "Settings", Settings2, null],
 ] as const;
 const root = createRootRoute({ component: Outlet, notFoundComponent: Home });
@@ -82,6 +86,11 @@ const router = createRouter({
       createRoute({ getParentRoute: () => workspace, path: "overview", component: Overview }),
       emails,
       createRoute({ getParentRoute: () => workspace, path: "usage", component: Usage }),
+      createRoute({
+        getParentRoute: () => workspace,
+        path: "billing",
+        component: lazyRouteComponent(() => import("./billing")),
+      }),
       createRoute({
         getParentRoute: () => workspace,
         path: "suppressions",
@@ -170,6 +179,24 @@ function Frame() {
     </Workspace.Provider>
   );
 }
+function BillingNotice() {
+  const { org } = useWorkspace();
+  const { data, error } = useBilling();
+  if (error || !data || (!data.warning && data.usage.threshold === null)) return null;
+  return (
+    <div className="session-notice">
+      <div className={data.warning ? "notice error flex-wrap" : "notice flex-wrap"} role="status">
+        <span>
+          {data.warning ||
+            `You’ve reached ${data.usage.threshold}% of your included emails this period.`}
+        </span>
+        <Link className="underline" to="/$orgId/billing" params={{ orgId: org.id }}>
+          Review billing
+        </Link>
+      </div>
+    </div>
+  );
+}
 function Layout({ orgId }: { orgId: string }) {
   const { organizations, user, config, allowCreate, account, signOut } = useSession();
   const cache = useQueryClient();
@@ -181,8 +208,10 @@ function Layout({ orgId }: { orgId: string }) {
   const [drawer, setDrawer] = useState(false);
   const [modal, setModal] = useState<"jump" | "join" | "create" | "security">();
   const [filter, setFilter] = useState("");
-  const available = entries.filter(
-    ([, , , permission]) => !permission || org.permissions.includes(permission),
+  const available = entries.filter(([slug, , , permission]) =>
+    slug === "billing"
+      ? config.hostedBilling && org.role === "owner"
+      : !permission || org.permissions.includes(permission),
   );
   const current = available.find(([slug]) => path.replace(/\/$/, "") === `/${orgId}/${slug}`);
   const result = available.filter(([, title]) =>
@@ -362,6 +391,9 @@ function Layout({ orgId }: { orgId: string }) {
         </header>
         <main id="main" tabIndex={-1}>
           {notice && <div className="session-notice">{notice}</div>}
+          {config.hostedBilling && org.role === "owner" && current?.[0] === "overview" && (
+            <BillingNotice />
+          )}
           {current ? (
             <Outlet />
           ) : (

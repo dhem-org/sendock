@@ -121,6 +121,17 @@ For visual review set `SENDOCK_SCREENSHOTS` to a private temporary directory; on
 
 <!-- repo-only:end -->
 
+## Optional host billing page
+
+An embedding host may opt in by providing a `hostedBilling` handler to the dashboard adapter **and** setting `hostedBilling: true` in its public dashboard configuration. Standalone installations omit both. No provider dependency, subscription, hosted limits or billing calls are required for self-hosting. Config controls visibility, not authorization: the adapter verifies the current organization owner on every request, independently of developer keys.
+
+Only the owner sees Billing in navigation and search. The page shows host-reported billing periods, included and billable recipients, plan comparisons, payment and production access status. Overview also surfaces payment warnings and usage thresholds. These periods need not match the UTC calendar counters under Usage. Organization changes and role changes discard private client state. Production access remains independent of payment.
+
+<!-- repo-only:start -->
+The optional `GET` and `POST` at `/api/dashboard/organizations/:orgId/billing` use the same dashboard headers and identity proof as other dashboard requests. See [the host interface](../apps/dashboard/src/billing-types.ts). Return a view including the current plan even when it is retired. Set `action: null` on unavailable choices. The UI sends an opaque plan key, integer USD cents for the overage cap, a recipient count for the reserve, or a plain-text review request (10–2,000 characters). Validate every action against current server-side state and derive account and pricing from trusted mappings, never from the browser. Only return provider-generated HTTPS destinations for checkout and portal; keep credentials, redirect URLs and usage details out of logs, cached responses and public config. A browser redirect is not evidence of payment. These optional host endpoints are outside the standalone OpenAPI contract.
+
+<!-- repo-only:end -->
+
 ## Embedded and managed identity
 
 <!-- repo-only:start -->

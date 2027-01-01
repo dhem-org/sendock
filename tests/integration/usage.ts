@@ -1,5 +1,5 @@
 import { permission, usageSummary, usage } from "@sendock/contracts";
-import { createSendock, digest } from "@sendock/core";
+import { createSendock, digest, SendockError } from "@sendock/core";
 import { postgresDatabase } from "@sendock/database";
 import { it, expect, beforeAll, afterAll, describe } from "vitest";
 import { compose, type start, token } from "./compose.js";
@@ -28,6 +28,66 @@ export function usageTests(stack: () => Awaited<ReturnType<typeof start>>) {
       );
     }, 30000);
     afterAll(() => compose("start", "worker"), 30000);
+    it("serializes optional host hooks, skips replays and rechecks eligibility before claim", async () => {
+      const { pool } = stack();
+      const id = crypto.randomUUID();
+      await pool.query("INSERT INTO sendock.organizations(id,name) VALUES ($1,'Hosted')", [id]);
+      const sizes: number[] = [];
+      const hosted = postgresDatabase(
+        pool,
+        {},
+        {
+          async domain(query, organizationId) {
+            const [row] =
+              await query`SELECT 1 FROM sendock.domains WHERE organization_id=${organizationId}`;
+            if (row) throw new SendockError("forbidden");
+          },
+          async intake(query, organizationId, n) {
+            sizes.push(n);
+            const [row] =
+              await query`SELECT 1 FROM sendock.emails WHERE organization_id=${organizationId}`;
+            if (row) throw new SendockError("quota_exceeded");
+          },
+          async claim(query, organizationId) {
+            const [row] =
+              await query`SELECT id FROM sendock.organizations WHERE id=${organizationId}`;
+            expect(row?.id).toBe(id);
+            return false;
+          },
+        },
+      );
+      const domains = await Promise.allSettled(
+        ["one.test", "two.test"].map((name) =>
+          hosted.domains.register(id, name, "challenge", null),
+        ),
+      );
+      expect(domains.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+      const { rows } = await pool.query(
+        "UPDATE sendock.domains SET verified_at=now() WHERE organization_id=$1 RETURNING name",
+        [id],
+      );
+      const blocked = "blocked@example.test";
+      await hosted.history.add(id, blocked);
+      const input = { ...msg, from: `a@${rows[0].name}`, to: [msg.to, blocked] };
+      const key = { key: "original", hash: "original" };
+      const [first, replay] = await Promise.all([
+        hosted.accept(id, input, key),
+        hosted.accept(id, input, key),
+      ]);
+      expect(first.id).toBe(replay.id);
+      expect(sizes).toEqual([1]);
+      await expect(
+        hosted.accept(id, input, { key: "another", hash: "another" }),
+      ).rejects.toMatchObject({ code: "quota_exceeded" });
+      const [recipient] = (await hosted.get(id, first.id))?.recipients ?? [];
+      if (!recipient) throw new Error("Missing recipient");
+      expect(await hosted.claim(recipient.id)).toBeNull();
+      expect((await hosted.get(id, first.id))?.recipients[0]?.reason).toBe("policy_ineligible");
+      expect(
+        (await pool.query("SELECT 1 FROM sendock.idempotency WHERE organization_id=$1", [id]))
+          .rowCount,
+      ).toBe(1);
+    });
     it("serializes reservations across hosts, settles once and invalidates queued work on suspension", async () => {
       const { configurePolicy, emails, suppressions, usage: meter } = service();
       expect((await request("/usage", false, token)).status).toBe(403);

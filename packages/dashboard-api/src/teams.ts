@@ -112,7 +112,12 @@ const activeInvitation = `i.closed_at IS NULL AND i.expires_at > clock_timestamp
   )
 )`;
 
-export function teams(pool: Pool, allowCreate: boolean) {
+export type TeamHooks = {
+  created?: (db: Query, organizationId: string, userId: string) => Promise<void>;
+  member?: (db: Query, organizationId: string) => Promise<void>;
+};
+
+export function teams(pool: Pool, allowCreate: boolean, hooks: TeamHooks = {}) {
   function withMember<T>(
     userId: string,
     orgId: string,
@@ -199,6 +204,7 @@ export function teams(pool: Pool, allowCreate: boolean) {
           "INSERT INTO sendock.memberships(organization_id,user_id,role) VALUES ($1,$2,'owner')",
           [org.id, userId],
         );
+        await hooks.created?.(db, org.id, userId);
         return org;
       });
     },
@@ -379,6 +385,8 @@ export function teams(pool: Pool, allowCreate: boolean) {
         );
         const invitation = result.rows[0];
         if (!invitation) throw new SendockError("not_found");
+        // Initial operator-issued ownership must remain recoverable at capacity.
+        if (invitation.role !== "owner") await hooks.member?.(db, orgId);
         const accepted = await db.query(
           `INSERT INTO sendock.memberships(organization_id,user_id,role) VALUES ($1,$2,$3)
            ON CONFLICT (organization_id,user_id) DO UPDATE SET role=excluded.role WHERE excluded.role='owner'`,

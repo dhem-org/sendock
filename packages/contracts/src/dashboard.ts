@@ -14,6 +14,7 @@ const url = z.url({ protocol: /^https?$/ }).refine((v) => {
 export const registration = z.enum(["closed", "invite", "public"]);
 export const dashboardConfig = z.strictObject({
   apiBase: url,
+  hostedBilling: z.boolean().optional(),
   auth: z.discriminatedUnion("mode", [
     z.strictObject({ mode: z.literal("standalone"), registration, github: z.boolean() }),
     z.strictObject({
