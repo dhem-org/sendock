@@ -89,6 +89,8 @@ export async function checkBootstrap(admin: Pool, connectionString: string) {
       await client.query(await readFile("packages/database/migrations/0002_feedback.sql", "utf8"));
       await client.query(await readFile("packages/database/migrations/0003_usage.sql", "utf8"));
       await client.query(await readFile("packages/database/migrations/0004_webhooks.sql", "utf8"));
+      await client.query(await readFile("packages/database/migrations/0005_teams.sql", "utf8"));
+      await client.query(await readFile("packages/database/migrations/0006_auth.sql", "utf8"));
       expect(
         (await client.query("SELECT category,amount::int FROM sendock.usage_daily")).rows,
       ).toEqual([{ category: "accepted", amount: 1 }]);

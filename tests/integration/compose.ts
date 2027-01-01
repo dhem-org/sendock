@@ -13,6 +13,7 @@ export function compose(...args: string[]) {
     env: {
       ...process.env,
       SENDOCK_DEV_KEY: token,
+      SENDOCK_DASHBOARD: "off",
       SENDOCK_WEBHOOK_KEY: "",
       PG_HOST_PORT: "0",
       REDIS_HOST_PORT: "0",

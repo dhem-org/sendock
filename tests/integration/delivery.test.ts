@@ -10,6 +10,8 @@ import { feedbackTests } from "./feedback.js";
 import { managementTests } from "./management.js";
 import { compose, start, token } from "./compose.js";
 
+import { dashboardTests } from "./dashboard.js";
+
 let stack: Awaited<ReturnType<typeof start>>;
 const msg = {
   from: "hello@sendock.test",
@@ -280,3 +282,4 @@ managementTests(() => stack);
 feedbackTests(() => stack);
 usageTests(() => stack);
 webhookTests(() => stack);
+dashboardTests(() => stack);

@@ -2,7 +2,7 @@
 
 ## First administrator
 
-Use a trusted operator shell with Node.js 24, Bun 1.4.5 and `DATABASE_URL` set from your secret store. There is no HTTP provisioning endpoint. Keep the output path outside the repository, Docker build context and shared directories.
+Use a trusted operator shell with Node.js 24, Bun 1.4.5 and `DATABASE_URL` set from your secret store. There is no public API administrator provisioning endpoint. This command creates a **developer API key**, not a login or team membership. [First dashboard owner and upgrade instructions](dashboard.md#self-hosting-and-upgrades) are separate. Keep the output path outside the repository, Docker build context and shared directories.
 
 ```sh
 bun install --frozen-lockfile
@@ -99,6 +99,6 @@ Every key belongs to one organization. Specify an explicit, nonempty `permission
 | `webhooks:manage`     | Manage endpoints and subscriptions, rotate signing secrets, inspect attempts, test and replay.              |
 | `keys:manage`         | List and inspect organization key metadata. Create, rename, rotate or revoke within the caller's authority. |
 
-A key manager cannot delegate permissions it lacks or manage a more privileged credential, including by rotating it. Optional `expiresAt` must be a future ISO timestamp with a time zone. A time-limited issuer must set an expiration no later than its own. Domain-bound grants cannot administer keys or read organization-wide history. Human identity, membership and policy remain [host responsibilities](embedding.md); an authenticated user alone grants no access.
+A key manager cannot delegate permissions it lacks or manage a more privileged credential, including by rotating it. Optional `expiresAt` must be a future ISO timestamp with a time zone. A time-limited issuer must set an expiration no later than its own. Domain-bound grants cannot administer keys or read organization-wide history. The [optional dashboard](dashboard.md) authenticates humans separately and resolves Sendock memberships per organization. It only issues domain-bound sending keys. Changes to membership, session state and active organization never change a key’s owner or authority.
 
 See [OpenAPI](openapi.json) for fields. Errors include `error.code` and sometimes a safe `error.message`. Invalid input is 400, missing/expired/revoked authentication 401, insufficient authority 403, foreign or missing IDs 404 and conflicting state 409.

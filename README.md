@@ -4,6 +4,12 @@ Run a transactional email API on its own or mount it inside Express 5. Both use 
 
 **Development preview.** The local stack captures mail in Mailpit. Sendock can verify DNS ownership and manage scoped credentials. SES adds Easy DKIM setup, asynchronous delivery history and automatic bounce/complaint suppressions. [Customer webhooks](docs/webhooks.md) deliver signed lifecycle events independently of the mail queue. [Usage and sending controls](docs/usage.md) meter recipients in PostgreSQL, with optional quotas, throttling, sandbox allowlists and reputation thresholds. Neither provider proves inbox placement. Don't expose this stack publicly or use real recipient data. Packages are private workspaces, not published releases.
 
+## Choose your starting point
+
+- **Dashboard:** [Set up your first owner and send through Mailpit](docs/dashboard.md#first-send-locally). No AWS, public DNS or Dhem account. The optional dashboard supports verified accounts, recovery, invitations, multiple organizations, domain checks, scoped sending keys and real test-email status.
+- **Headless:** use the Docker Compose quickstart below. Authentication routes and dashboard assets are off by default.
+- **Embedded:** [mount the existing API](#embed-the-same-api) and optionally [use your host's login](docs/embedding.md#dashboard-and-developer-credentials). Serve the same Vite build from Express or an independent static host.
+
 ## Send a message with Docker Compose
 
 From the repository root with Docker Compose v2 or newer, OpenSSL and curl:
@@ -39,7 +45,7 @@ Repeat the same request and key to get the original ID without sending again. Us
 
 ## Manage domains and credentials
 
-For a standalone installation, [bootstrap the first administrator](docs/api-keys.md) from a trusted shell after migrating PostgreSQL. No provisioning route is exposed. The development key above is limited to sending and reading.
+For a standalone installation, [bootstrap the first administrator](docs/api-keys.md) from a trusted shell after migrating PostgreSQL. This CLI issues a developer credential, not a [dashboard owner account](docs/dashboard.md#self-hosting-and-upgrades). The development key above is limited to sending and reading.
 
 1. [Register your exact sender domain](docs/domains.md), publish the returned TXT challenge and verify it. No SPF or DMARC changes are needed for proof of ownership.
 2. [Issue a sending-only API key](docs/api-keys.md#use-the-api) bound to that registration. Save its token at creation.
@@ -84,6 +90,7 @@ Stop the example with Ctrl-C and the stack with `docker compose down`. The Postg
 - [API and delivery behavior](docs/delivery.md) — validation, tenant boundaries, retries and reconciliation.
 - [SES installation](docs/ses.md) — optional AWS roles, DNS and private feedback via SNS → SQS. The default stack needs no AWS account.
 - [Generated OpenAPI 3.1](docs/openapi.json) · [Agent index](docs/llms.txt) · [Contributor instructions](AGENTS.md)
+- [Dashboard configuration and upgrades](docs/dashboard.md) · [Private UI contract](docs/dashboard.openapi.json) · `bun run test:browser` exercises both hosting modes with Playwright.
 - `bun run test` runs unit tests; `bun run test:integration` builds an isolated Compose stack and exercises both HTTP hosts through Mailpit.
 
-Planned licensing: AGPL-3.0 for the platform and MIT for the SDK. The dashboard, documentation site, storage and SDK workspaces are placeholders.
+Planned licensing: AGPL-3.0 for the platform and MIT for the SDK. The documentation site, storage and SDK workspaces are placeholders.

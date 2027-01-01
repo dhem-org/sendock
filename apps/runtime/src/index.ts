@@ -78,13 +78,16 @@ export async function apiRuntime() {
   );
   const ses = await sesRuntime();
   const pool = connect(env.DATABASE_URL);
+  const http = {
+    database: postgresDatabase(pool),
+    logger,
+    ...(settings ? { webhooks: settings } : {}),
+    ...(ses ? { providerDomains: ses.provider.domains } : {}),
+  };
   return {
-    sendock: createSendock({
-      database: postgresDatabase(pool),
-      logger,
-      ...(settings ? { webhooks: settings } : {}),
-      ...(ses ? { providerDomains: ses.provider.domains } : {}),
-    }),
+    pool,
+    http,
+    sendock: createSendock(http),
     port: env.PORT,
     host: env.SENDOCK_HOST,
     close: () => {

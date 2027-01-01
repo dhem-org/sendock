@@ -1,6 +1,7 @@
 import { writeFile } from "node:fs/promises";
 import { z } from "zod";
 import * as c from "./index.js";
+import { dashboardSpec } from "./dashboard-spec.js";
 
 const schema = (value: z.ZodType) => z.toJSONSchema(value, { io: "input" });
 const models = {
@@ -355,4 +356,8 @@ const spec = {
 await writeFile(
   new URL("../../../docs/openapi.json", import.meta.url),
   `${JSON.stringify(spec, null, 2)}\n`,
+);
+await writeFile(
+  new URL("../../../docs/dashboard.openapi.json", import.meta.url),
+  `${JSON.stringify(dashboardSpec, null, 2)}\n`,
 );

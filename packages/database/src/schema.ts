@@ -185,3 +185,30 @@ export const outbox = s.table("outbox", {
   runAt: time("run_at").defaultNow().notNull(),
   relayAt: time("relay_at").defaultNow().notNull(),
 });
+
+// Constraint and index definitions are maintained in 0005_teams.sql.
+export const dashboardUsers = s.table("dashboard_users", {
+  id: uuid().defaultRandom().primaryKey(),
+  issuer: text().notNull(),
+  subject: text().notNull(),
+  email: text().notNull(),
+  name: text().notNull(),
+});
+export const memberships = s.table("memberships", {
+  organizationId: org(),
+  userId: uuid("user_id").notNull(),
+  role: text().notNull(),
+  onboardingDismissed: boolean("onboarding_dismissed").notNull().default(false),
+  lastEmailId: uuid("last_email_id"),
+});
+export const invitations = s.table("invitations", {
+  id: uuid().defaultRandom().primaryKey(),
+  organizationId: org(),
+  email: text().notNull(),
+  role: text().notNull(),
+  tokenDigest: text("token_digest").notNull().unique(),
+  invitedBy: uuid("invited_by"),
+  createdAt: time("created_at").notNull().defaultNow(),
+  expiresAt: time("expires_at").notNull(),
+  closedAt: time("closed_at"),
+});

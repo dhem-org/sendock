@@ -29,6 +29,12 @@
       "path": "apps/runtime"
     },
     {
+      "path": "packages/dashboard-api"
+    },
+    {
+      "path": "packages/dashboard-auth"
+    },
+    {
       "path": "apps/server"
     },
     {
