@@ -200,7 +200,7 @@ function Layout({ orgId }: { orgId: string }) {
         onClick={close}
         className="nav-link"
       >
-        <Icon size={16} />
+        <Icon size={17} />
         {title}
       </Link>
     ));
@@ -262,17 +262,25 @@ function Layout({ orgId }: { orgId: string }) {
         </Item>
       </Menu>
       <nav aria-label="Workspace">
+        <p className="nav-label">Workspace</p>
         {links(available.filter(([slug]) => slug !== "settings"))}
         <div className="nav-rule" />
         {links(available.filter(([slug]) => slug === "settings"))}
       </nav>
       <div className="side-foot">
+        <div className="row justify-between appearance">
+          <span>Theme</span>
+          <Theme />
+        </div>
         <Menu
           side="top"
           trigger={
             <button type="button" className="account-picker" aria-label="Account menu">
               <span className="avatar">{user.name[0]?.toUpperCase()}</span>
-              <span className="truncate">{user.name}</span>
+              <span className="min-w-0 text-left">
+                <span className="block truncate">{user.name}</span>
+                <small className="block truncate muted">{user.email}</small>
+              </span>
               <ChevronsUpDown size={14} />
             </button>
           }
@@ -295,7 +303,6 @@ function Layout({ orgId }: { orgId: string }) {
             Sign out
           </Item>
         </Menu>
-        <Theme />
       </div>
     </>
   );
@@ -315,12 +322,13 @@ function Layout({ orgId }: { orgId: string }) {
           >
             <Bars />
           </button>
+          <img className="mobile" src="/mark.svg" width="22" height="22" alt="Sendock" />
           <span className="truncate muted">{org.name}</span>
           <ChevronRight className="muted" size={13} />
           <span className="shrink-0">{current?.[1]}</span>
-          <button className="jump" type="button" onClick={jump}>
+          <button aria-label="Jump to page" className="jump" type="button" onClick={jump}>
             <Search size={15} />
-            Jump to…
+            <span>Jump to…</span>
             <kbd>
               <Command size={11} /> K
             </kbd>

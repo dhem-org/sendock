@@ -148,6 +148,9 @@ async function inspect(page: Page, name: string) {
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
       ).toBeTruthy();
+      for (const table of await page.locator(".table-wrap").all()) {
+        expect(await table.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBeTruthy();
+      }
       if (process.env.SENDOCK_SCREENSHOTS)
         await page.screenshot({
           path: join(process.env.SENDOCK_SCREENSHOTS, `${name}-${width}-${colorScheme}.png`),
@@ -226,6 +229,12 @@ test("invitation-only onboarding, Mailpit submission, team, session security and
   await page.getByPlaceholder("Find a page…").fill("domains");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "Domains", exact: true })).toBeVisible();
+  await expect(button(page, "Inspect sendock.test")).toBeVisible();
+  await inspect(page, "domains");
+  const navigation = page.getByRole("navigation", { name: "Workspace" });
+  await navigation.getByRole("link", { name: "API Keys" }).click();
+  await expect(page.getByText("Local receipts")).toBeVisible();
+  await inspect(page, "keys");
   await page.setViewportSize({ width: 390, height: 844 });
   await button(page, "Open navigation").click();
   await button(page, "light theme").click();
