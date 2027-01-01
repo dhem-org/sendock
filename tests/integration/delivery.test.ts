@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { acceptance, email } from "@sendock/contracts";
 import { createSendock, digest, type Outcome } from "@sendock/core";
 import { migrateDatabase, postgresDatabase } from "@sendock/database";
-import { bullQueue } from "@sendock/queue";
+import { bullQueue, webhookQueue } from "@sendock/queue";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { webhookTests } from "./webhooks.js";
 import { retentionTests } from "./retention.js";
@@ -63,6 +63,31 @@ afterAll(async () => {
     compose("down", "-v", "--rmi", "local");
   }
 }, 90000);
+
+it("isolates embedded installations sharing one Redis database", async () => {
+  const url = `redis://${compose("port", "redis", "6379")}`;
+  for (const factory of [bullQueue, webhookQueue]) {
+    expect(() => factory(url, undefined, { prefix: "" })).toThrow("Invalid queue prefix");
+    const queues = ["one", "two"].map((prefix) => factory(url, undefined, { prefix }));
+    const job = randomUUID();
+    const received: string[] = [];
+    const workers: Array<{ close(): Promise<void> }> = [];
+    try {
+      // Publish before either worker starts: sharing a prefix would deduplicate one job.
+      await Promise.all(queues.map((queue) => queue.publish([job])));
+      for (const [i, queue] of queues.entries())
+        workers.push(
+          queue.consume(async (id) => {
+            received[i] = id;
+          }, 1),
+        );
+      await expect.poll(() => received).toEqual([job, job]);
+    } finally {
+      await Promise.all(workers.map((worker) => worker.close()));
+      await Promise.all(queues.map((queue) => queue.close()));
+    }
+  }
+});
 
 it("both hosts share acceptance, cross-host idempotency, SMTP and GET", async () => {
   const { api, embedded, mailpit } = stack;

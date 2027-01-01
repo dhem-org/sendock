@@ -13,12 +13,12 @@ bun run backend:pack
 bun run backend:check
 ```
 
-Copy `distribution/backend/dist/sendock-backend-0.1.0.tgz` into your application's `vendor/`. From that project's root, choose **one** package manager:
+Copy `distribution/backend/dist/sendock-backend-0.2.0.tgz` into your application's `vendor/`. From that project's root, choose **one** package manager:
 
 ```sh
-npm install --save-exact ./vendor/sendock-backend-0.1.0.tgz express@5.3.0 pg@8.23.1
+npm install --save-exact ./vendor/sendock-backend-0.2.0.tgz express@5.3.0 pg@8.23.1
 # or
-bun add --exact ./vendor/sendock-backend-0.1.0.tgz express@5.3.0 pg@8.23.1
+bun add --exact ./vendor/sendock-backend-0.2.0.tgz express@5.3.0 pg@8.23.1
 ```
 
 Keep the immutable archive at that relative path with your manifest and lockfile. Record the source revision and verify the archive checksum in CI. Use `npm ci` or `bun install --frozen-lockfile` with the same toolchain. Registry access or a populated cache is required for third-party dependencies. Repack after changes; use a new version and refresh the lock for each release rather than overwriting a pinned archive. Do not install individual private workspaces or the packaging directory.
@@ -190,7 +190,7 @@ async function shutdown() {
 
 Register shutdown with the host's lifecycle. `worker.close()` drains its relay and closes its consumer, not the injected publisher or pool. The SMTP adapter uses non-pooled transports. Stop accepting HTTP requests before closing the API's pool. See [standalone composition](../apps/runtime/src/index.ts) and [worker entry point](../apps/worker/src/index.ts).
 
-Use a dedicated Redis database per Sendock installation. The dispatch and webhook queue names are fixed. Configure Redis with `noeviction`; do not share queue keys across independent PostgreSQL databases.
+Use `noeviction` Redis. Prefer a dedicated Redis database per installation. When embedding on shared infrastructure, reserve a unique BullMQ prefix per PostgreSQL installation instead. Pass the same third argument to both factories, e.g. `bullQueue(redisUrl, logger, { prefix: "mail-prod" })` and `webhookQueue(redisUrl, logger, { prefix: "mail-prod" })`. Both publishers and consumers use it. Prefixes accept 1–64 ASCII letters, digits, underscores or hyphens. The default remains `bull`; queue names are unchanged. Never mix environments or change a live prefix without draining and fencing the old workers. Prefixes prevent collisions, not unauthorized access or eviction. Restrict Redis access and never flush a shared database.
 
 ## Inject sending controls
 
