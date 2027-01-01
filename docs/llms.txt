@@ -4,6 +4,7 @@
 
 ## Start here
 
+- [TypeScript SDK](sdk-node.md) and [Python SDK](sdk-python.md): public clients, retries, cancellation and webhook verification
 - [Quickstarts](../README.md): standalone Docker Compose and embedded Express
 - [Dashboard](dashboard.md): usage trends, webhook diagnostics, suppression history, email history, domain checks, key lifecycle, owner setup, account SMTP, sessions, teams, Logto, static serving and Playwright
 - [Dashboard OpenAPI](dashboard.openapi.json): private session-authenticated routes, not the developer API

@@ -95,4 +95,4 @@ Run `bun run docs:dev` for the [public documentation site](apps/docs/README.md) 
 - [Dashboard configuration and upgrades](docs/dashboard.md) · [Private UI contract](docs/dashboard.openapi.json) · `bun run test:browser` exercises both hosting modes with Playwright.
 - `bun run test` runs unit tests; `bun run test:integration` builds an isolated Compose stack and exercises both HTTP hosts through Mailpit.
 
-Planned licensing: AGPL-3.0 for the platform and MIT for the SDK. The documentation site, storage and SDK workspaces are placeholders.
+Official MIT SDKs (not yet published): [TypeScript for Node.js and Bun](docs/sdk-node.md) and [Python sync and async](docs/sdk-python.md). The planned platform license is AGPL-3.0.

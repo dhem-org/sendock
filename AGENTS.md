@@ -13,7 +13,8 @@ Sendock is one transactional email API for standalone Node.js and embedded Expre
 
 ## Boundaries
 
-- `packages/contracts`: Zod requests/responses. Run `bun run openapi` and review `docs/openapi.json` and `docs/dashboard.openapi.json` after changes; CI checks drift. Keep the future MIT SDK independent of AGPL runtime packages.
+- `packages/contracts`: Zod requests/responses. Run `bun run openapi` and review `docs/openapi.json` and `docs/dashboard.openapi.json` after changes; CI checks drift. Keep MIT SDKs independent of AGPL code.
+- `sdk/node` and `sdk/python`: public wire contract only. Regenerate both clients with `python sdk/generate.py` (Ruff 0.17.8 and workspace Biome). See [SDK checks](sdk/README.md); keep signature fixtures shared. Never publish during verification.
 - `packages/core`: strict Node-compatible TypeScript. `createSendock({ database })` serves HTTP operations; add both `queue` and `provider` for dispatch. No environment reads, migrations, connections or startup on library import. Hosts own injected resources.
 - `packages/express`: mount before global body parsers at the versioned prefix. Keep validation and authorization in core; map only safe errors here. `examples/embedded` is a real host, not a second implementation.
 - `packages/database`: caller-owned pg Pool. Keep Drizzle mappings, reviewed SQL in `migrations/` and journal aligned. Append migrations; never push a schema or edit an applied migration. Only use the `sendock` schema.

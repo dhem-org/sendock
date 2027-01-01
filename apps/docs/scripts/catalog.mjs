@@ -19,6 +19,7 @@ export const operations = Object.entries(spec.paths).flatMap(([path, methods]) =
 
 export const guides = {
   "Get started": { "": "Overview", quickstart: "Quickstart", embedding: "Express integration" },
+  SDKs: { "sdk-node": "TypeScript", "sdk-python": "Python" },
   Guides: {
     "api-keys": "API keys",
     domains: "Sender domains",
