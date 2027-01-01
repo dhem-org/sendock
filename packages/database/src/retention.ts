@@ -61,5 +61,14 @@ export async function retentionBatch(pool: Pool, options: Retention) {
      WHERE terminal_at < ${cutoff} ORDER BY terminal_at,id`,
     ", deleted AS (DELETE FROM sendock.webhook_deliveries d USING candidates c WHERE d.id=c.id)",
   );
-  return { content, history, webhooks };
+  // Rotation stops signing at previous_until. Retire the stored copy even on
+  // idle endpoints, under the same row lock used by concurrent rotations.
+  const retiredSecrets = await expire(
+    webhookDays,
+    `SELECT id FROM sendock.webhooks
+     WHERE previous_until < ${cutoff} ORDER BY previous_until,id`,
+    `, cleared AS (UPDATE sendock.webhooks w SET previous_secret=NULL, previous_until=NULL
+     FROM candidates c WHERE w.id=c.id)`,
+  );
+  return { content, history, webhooks, retiredSecrets };
 }

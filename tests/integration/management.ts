@@ -233,6 +233,7 @@ export function managementTests(stack: () => Stack) {
       const input = { ...send, from: "notice@scope.test" };
       const created = await http("/api-keys", "POST", { ...sending, domainId: d.id });
       expect(created.status).toBe(201);
+      expect(created.headers.get("cache-control")).toBe("no-store");
       const key = issuedKey.parse(await created.json());
       expect(key.token.startsWith(key.prefix ?? "missing")).toBe(true);
       const path = `/api-keys/${key.id}`;
@@ -259,7 +260,9 @@ export function managementTests(stack: () => Stack) {
       const list = await (await http("/api-keys?limit=2")).json();
       expect(keyPage.parse(list).data).toHaveLength(2);
       expect(JSON.stringify(list)).not.toMatch(/"(digest|token)":/);
-      const fresh = issuedKey.parse(await (await http(`${path}/rotate`, "POST")).json());
+      const rotated = await http(`${path}/rotate`, "POST", undefined, admin, true);
+      expect(rotated.headers.get("cache-control")).toBe("no-store");
+      const fresh = issuedKey.parse(await rotated.json());
       expect(fresh.token === key.token).toBe(false);
       expect(fresh.domainId).toBe(d.id);
       expect((await http("/emails", "POST", input, key)).status).toBe(401);

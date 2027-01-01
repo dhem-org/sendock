@@ -163,6 +163,12 @@ export function webhookTests(stack: () => Awaited<ReturnType<typeof start>>) {
       const history = await emails.events(accepted.id, {}, ctx);
       expect(job.eventId).toBe(history.data.find((e) => e.status === "delivered")?.id);
       expect((await read(`/webhook-deliveries/${job.id}`, other.token)).status).toBe(404);
+      await expect(webhooks.payload(job.id, other)).rejects.toMatchObject({ code: "not_found" });
+      await expect(webhooks.attempts(job.id, {}, other)).rejects.toMatchObject({
+        code: "not_found",
+      });
+      await expect(webhooks.rotate(id, other)).rejects.toMatchObject({ code: "not_found" });
+      await expect(webhooks.delete(id, other)).rejects.toMatchObject({ code: "not_found" });
       await expect(webhooks.replay(job.id, other)).rejects.toMatchObject({ code: "not_found" });
       const rotated = await webhooks.rotate(id, ctx);
       const stored = (
