@@ -44,7 +44,7 @@ function Members({ data, act }: { data: Member[]; act: (a: Action) => void }) {
   const table = useTable({ features, columns, data });
   return (
     <div className="panel table-wrap">
-      <table>
+      <table className="stack-table">
         <thead>
           {table.getHeaderGroups().map((group) => (
             <tr key={group.id}>
@@ -65,12 +65,18 @@ function Members({ data, act }: { data: Member[]; act: (a: Action) => void }) {
               (org.role === "owner" || (org.role === "admin" && target.role !== "admin"));
             return (
               <tr key={target.id}>
-                {row.getAllCells().map((cell) => (
-                  <td key={cell.id}>
-                    <table.FlexRender cell={cell} />
-                  </td>
-                ))}
-                <td className="text-right">
+                {row.getAllCells().map((cell) =>
+                  cell.column.id === "name" ? (
+                    <th scope="row" key={cell.id}>
+                      <table.FlexRender cell={cell} />
+                    </th>
+                  ) : (
+                    <td data-label="Role" key={cell.id}>
+                      <table.FlexRender cell={cell} />
+                    </td>
+                  ),
+                )}
+                <td className="table-action">
                   {manage && (
                     <Menu
                       trigger={
@@ -266,7 +272,7 @@ export function Settings() {
               <h2 className="mt-5">Pending invitations</h2>
               <div className="panel">
                 {query.data.invitations.map((target) => (
-                  <div key={target.id} className="row justify-between p-4">
+                  <div key={target.id} className="row flex-wrap justify-between p-4">
                     <div>
                       <p>{target.email}</p>
                       <small className="muted">

@@ -34,7 +34,15 @@ import {
   X,
 } from "lucide-react";
 import { Dialog as Drawer } from "radix-ui";
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { toast } from "sonner";
 import { Center, Join } from "./account";
 import { Domains, Emails, Keys, Overview } from "./sending";
@@ -169,15 +177,16 @@ function Layout({ orgId }: { orgId: string }) {
   const { org } = useWorkspace();
   const notice = useContext(SessionNotice);
   const path = useRouterState({ select: (s) => s.location.pathname });
+  const drawerTrigger = useRef<HTMLButtonElement>(null);
   const [drawer, setDrawer] = useState(false);
   const [modal, setModal] = useState<"jump" | "join" | "create" | "security">();
   const [filter, setFilter] = useState("");
   const available = entries.filter(
     ([, , , permission]) => !permission || org.permissions.includes(permission),
   );
-  const current = available.find(([slug]) => path === `/${orgId}/${slug}`);
+  const current = available.find(([slug]) => path.replace(/\/$/, "") === `/${orgId}/${slug}`);
   const result = available.filter(([, title]) =>
-    title.toLowerCase().includes(filter.toLowerCase()),
+    title.toLowerCase().includes(filter.trim().toLowerCase()),
   );
   const jump = useCallback(() => {
     setFilter("");
@@ -188,7 +197,7 @@ function Layout({ orgId }: { orgId: string }) {
     const keys = (event: KeyboardEvent) => {
       if (event.key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey)) {
         event.preventDefault();
-        jump();
+        if (!document.querySelector('[role="dialog"], [role="menu"]')) jump();
       }
     };
     window.addEventListener("keydown", keys);
@@ -333,6 +342,7 @@ function Layout({ orgId }: { orgId: string }) {
           <button
             type="button"
             className="btn icon ghost mobile"
+            ref={drawerTrigger}
             aria-label="Open navigation"
             onClick={() => setDrawer(true)}
           >
@@ -350,7 +360,7 @@ function Layout({ orgId }: { orgId: string }) {
             </kbd>
           </button>
         </header>
-        <main id="main">
+        <main id="main" tabIndex={-1}>
           {notice && <div className="session-notice">{notice}</div>}
           {current ? (
             <Outlet />
@@ -370,7 +380,14 @@ function Layout({ orgId }: { orgId: string }) {
       <Drawer.Root open={drawer} onOpenChange={setDrawer}>
         <Drawer.Portal>
           <Drawer.Overlay className="overlay" />
-          <Drawer.Content className="sidebar drawer" aria-describedby={undefined}>
+          <Drawer.Content
+            className="sidebar drawer"
+            aria-describedby={undefined}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              if (document.activeElement === document.body) drawerTrigger.current?.focus();
+            }}
+          >
             <Drawer.Title className="sr-only">Navigation</Drawer.Title>
             {sidebar}
           </Drawer.Content>

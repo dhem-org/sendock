@@ -1,5 +1,5 @@
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import type { Server } from "node:http";
@@ -139,17 +139,20 @@ async function register(page: Page, name: string, email: string) {
   await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
 }
 async function inspect(page: Page, name: string) {
-  for (const width of [1280, 390])
+  for (const width of [1280, 820, 390, 320])
     for (const colorScheme of ["light", "dark"] as const) {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 800 });
       await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
       await expect(page.locator("html")).toHaveAttribute("data-theme", colorScheme);
       await page.evaluate(() => document.fonts.ready);
-      expect(
-        await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
-      ).toBeTruthy();
+      const label = `${name} ${width}px ${colorScheme}`;
+      expect
+        .soft(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), label)
+        .toBeTruthy();
       for (const table of await page.locator(".table-wrap").all()) {
-        expect(await table.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBeTruthy();
+        expect
+          .soft(await table.evaluate((el) => el.scrollWidth <= el.clientWidth), `${label} table`)
+          .toBeTruthy();
       }
       if (process.env.SENDOCK_SCREENSHOTS)
         await page.screenshot({
@@ -158,6 +161,84 @@ async function inspect(page: Page, name: string) {
         });
     }
   await page.setViewportSize({ width: 1280, height: 800 });
+}
+
+async function inspectWebhooks(page: Page) {
+  // Keep DNS and delivery entirely out of this browser fixture.
+  const createdAt = new Date().toISOString();
+  const hook = {
+    id: randomUUID(),
+    createdAt,
+    url: "https://events.example.test/notifications/transactional-email",
+    enabled: true,
+    events: ["email.accepted", "email.failed"],
+  };
+  const delivery = {
+    id: randomUUID(),
+    endpointId: hook.id,
+    eventId: randomUUID(),
+    type: "email.accepted",
+    status: "failed",
+    attempts: 1,
+    replays: 0,
+    createdAt,
+    nextAttemptAt: null,
+  };
+  const attempt = {
+    id: randomUUID(),
+    attempt: 1,
+    startedAt: createdAt,
+    finishedAt: createdAt,
+    httpStatus: 503,
+    error: "http",
+  };
+  const list = (item: unknown) => ({ data: [item], nextCursor: null });
+  const detail = `webhook-deliveries/${delivery.id}`;
+  for (const [path, json] of Object.entries({
+    webhooks: list(hook),
+    [`webhooks/${hook.id}/deliveries`]: list(delivery),
+    [detail]: delivery,
+    [`${detail}/attempts`]: list(attempt),
+    [`${detail}/payload`]: {
+      version: 1,
+      id: delivery.eventId,
+      type: delivery.type,
+      timestamp: createdAt,
+      data: {
+        emailId: randomUUID(),
+        recipientId: randomUUID(),
+        attempt: 0,
+        source: "sendock",
+        reason: null,
+      },
+    },
+  })) {
+    await page.route(`**/organizations/${local}/${path}`, (route) =>
+      route.fulfill({
+        json,
+        headers: {
+          "access-control-allow-origin": base,
+          "access-control-allow-credentials": "true",
+        },
+      }),
+    );
+  }
+  await button(page, "Refresh").click();
+  await expect(page.getByText(hook.url)).toBeVisible();
+  await inspect(page, "webhooks");
+  await button(page, "Deliveries").click();
+  await expect(button(page, "Inspect")).toBeVisible();
+  await inspect(page, "deliveries");
+  await button(page, "Inspect").click();
+  await expect(page.getByText("HTTP 503")).toBeVisible();
+  await expect(page.locator("pre")).toContainText(delivery.eventId);
+  await inspect(page, "diagnostics");
+  await button(page, "Replay").click();
+  await expect(button(page, "Confirm replay")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await button(page, "Back to deliveries").click();
+  await button(page, "Back to endpoints").click();
+  await expect(button(page, "Deliveries")).toBeVisible();
 }
 
 test("invitation-only onboarding, Mailpit submission, team, session security and recovery", async ({
@@ -198,6 +279,14 @@ test("invitation-only onboarding, Mailpit submission, team, session security and
   await register(page, "Avery Park", owner);
   await expect(button(page, "Create API key")).toBeVisible();
   await inspect(page, "overview");
+  await page.getByRole("link", { name: "Skip navigation" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("main")).toBeFocused();
+  await button(page, "Jump to page").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByLabel("Find a page")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(button(page, "Jump to page")).toBeFocused();
   await button(page, "Create API key").click();
   await expect(page.getByRole("alert")).toContainText("Enter a name");
   await page.getByLabel("Name", { exact: true }).fill("Local receipts");
@@ -234,20 +323,41 @@ test("invitation-only onboarding, Mailpit submission, team, session security and
   await page.reload();
   await expect(page.getByRole("link", { name: "Sendock test email" })).toBeVisible();
   await inspect(page, "email-history");
+  await expect(page.getByRole("navigation").getByRole("link", { name: "Emails" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
   await page.getByRole("link", { name: "Sendock test email" }).click();
   await expect(page.getByText(id, { exact: true })).toBeVisible();
   await page.keyboard.press("Control+k");
-  await page.getByPlaceholder("Find a page…").fill("domains");
+  await page.getByPlaceholder("Find a page…").fill(" domains ");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "Domains", exact: true })).toBeVisible();
   await expect(button(page, "Inspect sendock.test")).toBeVisible();
   await inspect(page, "domains");
   const navigation = page.getByRole("navigation", { name: "Workspace" });
+  const response = Promise.withResolvers<void>();
+  await page.route(
+    "**/organizations/*/webhooks",
+    async (route) => {
+      await response.promise;
+      await route.abort();
+    },
+    { times: 1 },
+  );
   await navigation.getByRole("link", { name: "Webhooks" }).click();
+  await expect(page.getByRole("main").getByRole("status")).toContainText("Loading");
+  response.resolve();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await button(page, "Retry").click();
   await expect(page.getByText("No endpoints")).toBeVisible();
   await button(page, "Add endpoint").click();
   await page.getByLabel("email.accepted").check();
+  await page.keyboard.press("Control+k");
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await expect(page.getByLabel("email.accepted")).toBeChecked();
   await page.keyboard.press("Escape");
+  await inspectWebhooks(page);
   await navigation.getByRole("link", { name: "Suppressions" }).click();
   await button(page, "Add suppression").click();
   await page.getByLabel("Recipient email", { exact: true }).fill("fixture@example.test");
@@ -264,6 +374,8 @@ test("invitation-only onboarding, Mailpit submission, team, session security and
   await inspect(page, "usage");
   await navigation.getByRole("link", { name: "Overview" }).click();
   await expect(page.getByRole("link", { name: "Sendock test email" })).toBeVisible();
+  await page.getByRole("link", { name: "Latest test email" }).click();
+  await expect(page.getByText(id, { exact: true })).toBeVisible();
   await navigation.getByRole("link", { name: "API Keys" }).click();
   await expect(page.getByText("Local receipts")).toBeVisible();
   await inspect(page, "keys");
@@ -284,11 +396,17 @@ test("invitation-only onboarding, Mailpit submission, team, session security and
   }
   await expect(page.getByText("Revoked", { exact: true })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
-  await button(page, "Open navigation").click();
+  const drawer = button(page, "Open navigation");
+  await drawer.focus();
+  await page.keyboard.press("Enter");
+  await expect(button(page, "Close navigation")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeFocused();
+  await drawer.click();
   await button(page, "light theme").click();
   await page.getByRole("link", { name: "Settings" }).click();
   await button(page, "Invite member").click();
-  const viewer = "viewer@example.test";
+  const viewer = "delivery-observability.viewer@example.test";
   await page.getByLabel("Email", { exact: true }).fill(viewer);
   await page.getByRole("combobox", { name: /Role/ }).selectOption("viewer");
   await button(page, "Send invitation").click();
@@ -303,7 +421,20 @@ test("invitation-only onboarding, Mailpit submission, team, session security and
   await button(second, "Sign in with a different account").click();
   await button(second, "Create account").click();
   await register(second, "Jamie Reed", viewer);
-  await expect(second.getByRole("link", { name: "Domains" })).toHaveCount(0);
+  await expect(second.getByRole("navigation").getByRole("link")).toHaveText([
+    "Overview",
+    "Emails",
+    "Usage",
+    "Settings",
+  ]);
+  await expect(button(second, "Dismiss setup checklist")).toHaveCount(0);
+  await second.keyboard.press("Control+k");
+  await second.getByLabel("Find a page").fill("domains");
+  await expect(second.getByText("No matching pages")).toBeVisible();
+  await second.keyboard.press("Escape");
+  await second.getByRole("navigation").getByText("Settings").click();
+  await expect(second.getByText("Members", { exact: true })).toBeVisible();
+  await expect(button(second, "Invite member")).toHaveCount(0);
   await second.goto(`${base}/${local}/domains`);
   await second.getByRole("link", { name: "Back to overview" }).click();
   await expect(second).toHaveURL(`${base}/${local}/overview`);
@@ -337,6 +468,8 @@ test("invitation-only onboarding, Mailpit submission, team, session security and
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await expect(page.getByText("Jamie Reed")).toBeVisible();
+  await button(page, "system theme").click();
+  await inspect(page, "settings");
   await button(page, "Manage Jamie Reed").click();
   await page.getByRole("menuitem", { name: "Change role" }).click();
   await page.getByRole("combobox", { name: /Role/ }).selectOption("developer");
@@ -362,6 +495,11 @@ test("invitation-only onboarding, Mailpit submission, team, session security and
   await page.getByLabel("Organization name").fill("Second");
   await button(page, "Create organization").click();
   await expect(button(page, "Switch organization: Second")).toBeVisible();
+  await navigation.getByText("Emails").click();
+  await expect(page.getByText("No emails found")).toBeVisible();
+  await expect(page.getByText("Sendock test email")).toHaveCount(0);
+  await navigation.getByText("API Keys").click();
+  await expect(page.getByText("No API keys yet")).toBeVisible();
   await page.getByRole("navigation").getByText("Domains").click();
   await expect(page.getByText(/No sending domains/)).toBeVisible();
   await expect(button(page, "Add domain")).toHaveCount(1);

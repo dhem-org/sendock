@@ -24,7 +24,7 @@ bun run owner "$private/setup" owner@example.test 00000000-0000-4000-8000-000000
 2. Register with the exact invited email. Open [Mailpit](http://127.0.0.1:8025) and follow the verification link. Sign in **in the setup tab** and accept the invitation. In a different tab, enter the setup code again after signing in. Delete the private file after use. Returning users just sign in.
 3. Overview reads the configured provider and domain state. `sendock.test` is already verified for **Local**. Create a named sending key. Copy the one-time secret straight into your application’s secret store. This is a real credential restricted to one domain registration, never an admin key.
 4. Send the prefilled test. The dashboard uses your session, not the new key. Open the test email and compare the recipient events with Mailpit. SMTP `submitted` means the relay accepted the message; even SES `delivered` does not prove inbox placement. Overview links to your latest test; Emails includes application submissions too. Use [the developer API](../README.md) to send from your application.
-5. Dismiss or reopen the checklist without changing resources. Use the organization picker to switch, Settings to invite members, and the account menu to sign out or revoke other sessions. `Ctrl/⌘ K` jumps to available pages.
+5. Members with sending access can dismiss or reopen the checklist without changing resources. Viewers see sending volume and recent emails instead of setup tasks. Use the organization picker to switch, Settings to invite members, and the account menu to sign out or revoke other sessions. `Ctrl/⌘ K` searches pages available to your role when no menu or dialog is open. Press Enter to open the first match or Escape to return to the previous control. The first Tab stop skips navigation.
 
 `docker compose down` preserves the database, including ownership. Reuse the installation secret. On a previously owned installation, sign in or use password recovery instead of repeating setup. Compose Mailpit is ephemeral. No additional organization gets the seeded domain. Other organizations need [their own verified domain](domains.md). The development seed and Mailpit indicators aren't DNS bypasses.
 
@@ -106,15 +106,17 @@ Use TLS, a restrictive Content Security Policy, no framing, and `Referrer-Policy
 
 For hot reload set `SENDOCK_UI_ORIGIN=http://127.0.0.1:5173` before starting the API on port 3000, then `bun run dashboard:dev`. Vite proxies only `/config.json`. The UI uses strict TypeScript, TanStack Router, per-user Query caches with organization-scoped keys, Table, React Hook Form and Zod contracts. Extend `src/ui.tsx` and the adapted shadcn/ui primitives in `src/components/ui`; use semantic light/dark tokens from `src/style.css`, Tailwind utilities, Lucide and Sonner. Reserve Recharts for actual analytics. No secret-bearing mutation results in persistent client caches. Keep navigation aligned with backend grants, including on deep links.
 
-Use `bunx playwright install chromium` (or set `CHROMIUM_PATH` to an existing browser), then `bun run test:browser`. The tests build, start temporary loopback services with Docker Compose, and exercise Express and independently hosted assets. For visual review set `SENDOCK_SCREENSHOTS` to a private temporary directory; only fixture data is intended for capture. Do not enable traces on real credentials.
+Use `bunx playwright install chromium` (or set `CHROMIUM_PATH` to an existing browser), then `bun run test:browser`. The tests build, start temporary loopback services with Docker Compose, and exercise Express and independently hosted assets. The browser flow covers all eight workspace pages, including receipt links, role changes, organization isolation, keyboard navigation and recovery from failed requests. It uses Mailpit for email. Populated webhook lists, payloads and failed attempts use intercepted local responses; the test opens replay confirmation without dispatching a webhook.
+
+For visual review set `SENDOCK_SCREENSHOTS` to a private temporary directory; only fixture data is intended for capture. Do not enable traces on real credentials.
 
 ### Dashboard design conventions
 
 - Use `Page` for the page title, optional description and primary action. Use `Panel` for titled sections, with `.panel-body.stack` for padded content or a list for full-width rows. Use `Empty`, `ErrorState` and `Loading` for alternate states.
 - Keep Geist for interface text and Geist Mono for identifiers and code. Use the shared heading scale, 14px body, 13px supporting copy and 12px metadata. Reserve filled teal for primary actions and completed steps; pair status colors with labels.
 - Use `--canvas` behind `--surface` panels. Use `--gutter` for page edges, `--inset` for panel padding and `--control` for control height. Define colors in both themes in `apps/dashboard/src/style.css`, not in feature components.
-- Wrap data tables in `.panel.table-wrap`. For records that stack on phones, use `.stack-table`, a row header, `data-label` matching each data column heading and an optional `.table-action`. Keep the table caption and column headers.
-- Review both themes at 1280px and 390px with the browser fixtures above. Check the drawer, keyboard focus, wrapped values and primary actions.
+- Wrap data tables in `.panel.table-wrap`. Records stack at 740px or less of available page width, not viewport width. Use `.stack-table`, a row header, `data-label` matching each data column heading and an optional `.table-action`. Keep the table caption and column headers.
+- Review both themes at 1280px, 820px, 390px and 320px with the browser fixtures above. Check the drawer, keyboard focus, wrapped values and primary actions.
 
 ## Embedded and managed identity
 

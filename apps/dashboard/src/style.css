@@ -331,6 +331,10 @@
     white-space: nowrap;
   }
 
+  .stack-table tbody :is(th, td) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   .stack-table tbody th {
     font-weight: 600;
   }
@@ -595,6 +599,7 @@
     padding: 2px 5px;
   }
   .page {
+    container: dashboard / inline-size;
     max-width: 1160px;
     margin: 0 auto;
     padding: 32px var(--gutter) 72px;
@@ -769,7 +774,7 @@
       min-height: 42px;
     }
   }
-  @media (max-width: 530px) {
+  @container dashboard (max-width: 740px) {
     .stack-table thead {
       position: absolute;
       clip-path: inset(50%);
@@ -818,6 +823,8 @@
       color: var(--muted);
       flex: none;
     }
+  }
+  @media (max-width: 530px) {
     .page-head > .btn {
       width: 100%;
     }

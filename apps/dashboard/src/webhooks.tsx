@@ -132,8 +132,8 @@ export function Webhooks() {
           ]}
         />
       ) : (
-        <>
-          <div className="row">
+        <div className="stack">
+          <div className="row flex-wrap">
             <button
               type="button"
               className="btn"
@@ -178,7 +178,7 @@ export function Webhooks() {
               ]}
             />
           )}
-        </>
+        </div>
       )}
       {action && <Confirm group={group} action={action} close={() => set(undefined)} />}
     </Page>
@@ -192,8 +192,8 @@ function Diagnostics({ id, replay }: { id: string; replay: (a: Operation) => voi
   if (info.isPending) return <Loading />;
   const d = info.data;
   return (
-    <>
-      <div className="row">
+    <div className="stack">
+      <div className="row flex-wrap">
         <h2>{d.type}</h2>
         <Status value={d.status} />
         <span>{d.replays} replays</span>
@@ -243,6 +243,6 @@ function Diagnostics({ id, replay }: { id: string; replay: (a: Operation) => voi
           a.error ?? "—",
         ]}
       />
-    </>
+    </div>
   );
 }
