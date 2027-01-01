@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 
 export const site = new URL(process.env.DOCS_ORIGIN || "https://sendock.dhem.io").origin;
-export const source = "../../docs/openapi.json";
+export const source = new URL("../../../docs/openapi.json", import.meta.url);
 export const spec = JSON.parse(readFileSync(source, "utf8"));
 export const operations = Object.entries(spec.paths).flatMap(([path, methods]) =>
   Object.entries(methods).map(([verb, operation]) => {
@@ -20,6 +20,12 @@ export const operations = Object.entries(spec.paths).flatMap(([path, methods]) =
 export const guides = {
   "Get started": { "": "Overview", quickstart: "Quickstart", embedding: "Express integration" },
   SDKs: { "sdk-node": "TypeScript", "sdk-python": "Python" },
+  "Developer Tools": {
+    cli: "CLI",
+    agents: "MCP server",
+    skills: "Agent skills",
+    "machine-readable": "Machine-readable docs",
+  },
   Guides: {
     "api-keys": "API keys",
     domains: "Sender domains",
@@ -29,6 +35,38 @@ export const guides = {
   },
   "Self-hosting": { dashboard: "Dashboard", ses: "Amazon SES" },
 };
+export function publicGuide(slug) {
+  let text;
+  if (slug === "quickstart") {
+    const readme = readFileSync(new URL("../README.md", source), "utf8");
+    const end = readme.indexOf("## Development and reference");
+    if (end < 0) throw new Error("Missing end of public README quickstart");
+    text = readme
+      .slice(0, end)
+      .replace("# Sendock", "# Quickstart")
+      .replaceAll("](docs/", "](")
+      .replaceAll("](examples/", "](../examples/");
+  } else text = readFileSync(new URL(`${slug}.md`, source), "utf8");
+  const [heading, ...body] = text.split("\n");
+  if (!heading.startsWith("# ")) throw new Error(`Missing title: ${slug}`);
+  const markdown = body
+    .join("\n")
+    .replace(/<!-- repo-only:start -->[\s\S]*?<!-- repo-only:end -->/g, "")
+    .replaceAll("](../README.md)", "](/docs/quickstart/)")
+    .replace(/\]\(([a-z-]+)\.md(?=[#)])/g, "](/docs/$1/")
+    .replaceAll("](openapi.json)", "](/openapi.json)")
+    .replaceAll("](../", "](https://github.com/dhem-org/sendock/blob/main/")
+    .trim();
+  return { title: heading.slice(2), markdown };
+}
+export function publicMarkdown(path, title, markdown, origin = site) {
+  const raw = `# ${title}\n\n${markdown}`
+    .replaceAll("](#", `](${origin}/${path}/#`)
+    .replace(/\]\(\/(docs\b|openapi\.json|llms(?:-full)?\.txt)/g, `](${origin}/$1`);
+  if (/dashboard\.openapi|\/api\/dashboard|repo-only:/.test(raw))
+    throw new Error(`Private guide content: ${path}`);
+  return `${raw.trim()}\n`;
+}
 export const groups = {
   emails: "Emails",
   suppressions: "Suppressions",

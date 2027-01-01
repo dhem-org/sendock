@@ -7,6 +7,7 @@ Run a transactional email API on its own or mount it inside Express 5. Both use 
 ## Choose your starting point
 
 - **Dashboard:** [Set up your first owner and send through Mailpit](docs/dashboard.md#first-send-locally). No AWS, public DNS or Dhem account. The optional dashboard supports verified accounts, recovery, invitations, multiple organizations, domain checks, scoped sending keys and real test-email status.
+- **Developer tools:** [Local CLI](docs/cli.md), [read-only docs MCP](docs/agents.md), [agent skill](docs/skills.md) and [machine-readable docs](docs/machine-readable.md).
 - **Headless:** use the Docker Compose quickstart below. Authentication routes and dashboard assets are off by default.
 - **Embedded:** [mount the existing API](#embed-the-same-api) and optionally [use your host's login](docs/embedding.md#dashboard-and-developer-credentials). Serve the same Vite build from Express or an independent static host.
 

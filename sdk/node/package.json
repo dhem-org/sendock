@@ -13,7 +13,8 @@
     "node": ">=22"
   },
   "files": [
-    "dist"
+    "dist/*.js",
+    "dist/*.d.ts"
   ],
   "exports": {
     ".": {

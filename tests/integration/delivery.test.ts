@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { acceptance, email } from "@sendock/contracts";
 import { createSendock, digest, type Outcome } from "@sendock/core";
@@ -95,6 +96,31 @@ it("both hosts share acceptance, cross-host idempotency, SMTP and GET", async ()
   const captured = await (await fetch(`${mailpit}/message/${receipt?.ID}`)).json();
   expect(captured.Text.trim()).toBe(msg.text);
   expect((await get(api, second)).recipients.map((r) => r.attempts)).toEqual([1, 1]);
+}, 30000);
+
+it("CLI checks Compose and follows a Mailpit send without exposing recipient data", async () => {
+  function cli(...args: string[]) {
+    const output = execFileSync(process.execPath, ["apps/tools/dist/cli.js", "--json", ...args], {
+      encoding: "utf8",
+      env: {
+        SENDOCK_DEV_KEY: token,
+        API_HOST_PORT: new URL(stack.api).port,
+        MAILPIT_HOST_PORT: new URL(stack.mailpit).port,
+      },
+    });
+    expect(output).not.toContain("reader@example.test");
+    return JSON.parse(output);
+  }
+  expect(cli("doctor")).toMatchObject({ api: true, mailpit: true, devKey: true });
+  const { id } = cli("send", "--idempotency-key", "cli-test");
+  expect(cli("send", "--idempotency-key", "cli-test").id).toBe(id);
+  await waitFor(stack.api, id, "submitted");
+  expect(cli("status", id)).toMatchObject({
+    id,
+    status: "submitted",
+    recipients: [{ attempts: 1 }],
+  });
+  expect((await inbox()).filter((m) => m.Subject === "Sendock test")).toHaveLength(1);
 }, 30000);
 
 it("rejects invalid requests and rolls back a key reserved before sender validation", async () => {

@@ -63,9 +63,56 @@ try {
   for (const width of [1280, 820, 390, 320]) {
     await page.emulateMedia({ colorScheme: width <= 390 ? "dark" : "light" });
     await page.setViewportSize({ width, height: 800 });
-    for (const path of ["/docs/", "/docs/reference/send-email/"]) {
+    for (const path of [
+      "/docs/",
+      "/docs/reference/send-email/",
+      "/docs/agents/",
+      "/docs/skills/",
+    ]) {
       await page.goto(path);
       await page.evaluate(() => document.fonts.ready);
+      if (path === "/docs/agents/" || path === "/docs/skills/") {
+        const mcp = path === "/docs/agents/";
+        const setup = page.locator(".agent-setup");
+        await expect(setup.getByRole("tab")).toHaveCount(10);
+        const copy = async (label, expected) => {
+          await setup.getByRole("tab", { name: label, exact: true }).click();
+          const panel = setup.getByRole("tabpanel");
+          await panel.locator("button[data-code]").click();
+          await expect
+            .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+            .toContain(expected);
+        };
+        if (!mcp)
+          await expect(setup.getByRole("tab", { name: "Custom / Other" })).toHaveAttribute(
+            "aria-selected",
+            "true",
+          );
+        await copy("Antigravity CLI (agy)", mcp ? "agy mcp add sendock" : "-a antigravity-cli");
+        await copy(
+          "Custom / Other",
+          mcp ? "Install the read-only Sendock" : "Install the Sendock agent skill",
+        );
+        if (mcp) {
+          await setup.locator("summary").click();
+          const input = setup.locator("input");
+          await input.fill("relative/mcp.js");
+          await expect(setup.locator("#cursor-install")).toBeHidden();
+          const file = "/opt/Sendock docs/é/mcp.js";
+          await input.fill(file);
+          const config = { command: "node", args: [file] };
+          const cursor = new URL(await setup.locator("#cursor-install").getAttribute("href"));
+          assert.deepEqual(
+            JSON.parse(Buffer.from(cursor.searchParams.get("config"), "base64").toString()),
+            config,
+          );
+          const vscode = new URL(await setup.locator("#vscode-install").getAttribute("href"));
+          assert.deepEqual(JSON.parse(decodeURIComponent(vscode.search.slice(1))), {
+            name: "sendock",
+            ...config,
+          });
+        }
+      }
       assert(
         await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
         `Overflow: ${path} at ${width}`,
