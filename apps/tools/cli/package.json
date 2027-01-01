@@ -2,6 +2,7 @@
   "name": "@sendock/cli",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "Sendock email CLI with Compose diagnostics and webhook verification",
   "type": "module",
   "bin": {

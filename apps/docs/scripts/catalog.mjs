@@ -34,6 +34,7 @@ export const guides = {
     usage: "Usage and limits",
   },
   "Self-hosting": {
+    licensing: "Licensing FAQ",
     operations: "Production operations",
     dashboard: "Dashboard",
     ses: "Amazon SES",

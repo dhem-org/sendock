@@ -2,6 +2,7 @@
   "name": "@sendock/mcp",
   "version": "0.1.0",
   "private": true,
+  "license": "(MIT AND CC-BY-4.0)",
   "description": "Read-only offline Sendock documentation and public OpenAPI over MCP stdio",
   "type": "module",
   "bin": {
@@ -10,6 +11,7 @@
   "files": [
     "mcp.js",
     "guides.json",
+    "DOCS-LICENSE",
     "openapi.json"
   ],
   "engines": {

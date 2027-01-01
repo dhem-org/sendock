@@ -2,7 +2,7 @@
 
 Run a transactional email API on its own or mount it inside Express 5. Both use the same Node.js core, PostgreSQL outbox, BullMQ worker and choice of SMTP or [Amazon SES v2](docs/ses.md). No Dhem account or external delivery service is needed.
 
-**Development preview.** The local stack captures mail in Mailpit. Sendock can verify DNS ownership and manage scoped credentials. SES adds Easy DKIM setup, asynchronous delivery history and automatic bounce/complaint suppressions. [Customer webhooks](docs/webhooks.md) deliver signed lifecycle events independently of the mail queue. [Usage and sending controls](docs/usage.md) meter recipients in PostgreSQL, with optional quotas, throttling, sandbox allowlists and reputation thresholds. Neither provider proves inbox placement. Don't expose this stack publicly or use real recipient data. Packages are private workspaces, not published releases.
+**Development preview.** The local stack captures mail in Mailpit. Sendock can verify DNS ownership and manage scoped credentials. SES adds Easy DKIM setup, asynchronous delivery history and automatic bounce/complaint suppressions. [Customer webhooks](docs/webhooks.md) deliver signed lifecycle events independently of the mail queue. [Usage and sending controls](docs/usage.md) meter recipients in PostgreSQL, with optional quotas, throttling, sandbox allowlists and reputation thresholds. Neither provider proves inbox placement. Don't expose this stack publicly or use real recipient data. Use [local backend archives](docs/embedding.md) for native integration; packages are not published.
 
 ## Choose your starting point
 
@@ -97,4 +97,10 @@ Run `bun run docs:dev` for the [public documentation site](apps/docs/README.md) 
 - [Dashboard configuration and upgrades](docs/dashboard.md) · [Private UI contract](docs/dashboard.openapi.json) · `bun run test:browser` exercises both hosting modes with Playwright.
 - `bun run test` runs unit tests; `bun run test:integration` builds an isolated Compose stack and exercises both HTTP hosts through Mailpit.
 
-Official MIT SDKs (not yet published): [TypeScript for Node.js and Bun](docs/sdk-node.md) and [Python sync and async](docs/sdk-python.md). The planned platform license is AGPL-3.0.
+Official MIT SDKs (not yet published): [TypeScript for Node.js and Bun](docs/sdk-node.md) and [Python sync and async](docs/sdk-python.md).
+
+## Licensing
+
+Platform, server, dashboard and native `@sendock/backend`: [AGPL-3.0-only](LICENSE). Commercial hosting is allowed. For proprietary embedding, see the [licensing FAQ and separate commercial permission](docs/licensing.md). The `sendock` npm name remains the MIT client, not the backend.
+
+SDKs, CLI, MCP code and the agent skill are MIT. Documentation, including MCP guide and API snapshots, is [CC BY 4.0](docs/LICENSE). See [contribution terms](CONTRIBUTING.md).

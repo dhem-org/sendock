@@ -1,6 +1,7 @@
 {
   "name": "@sendock/embedded",
   "private": true,
+  "license": "AGPL-3.0-only",
   "type": "module",
   "dependencies": {
     "express": "5.3.0",

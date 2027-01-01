@@ -1,6 +1,7 @@
 ---
 
 name: sendock
+license: MIT
 description: Integrate Sendock transactional email with Node.js, Bun, Python or Express, discover public API operations and troubleshoot delivery, sender domains and signed webhooks.
 ---
 
