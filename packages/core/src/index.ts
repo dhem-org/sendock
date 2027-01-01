@@ -151,6 +151,7 @@ export function createSendock(options: Options) {
     ),
     apiKeys: keyService(database.keys, authorize),
     emails: {
+      list: history.emails,
       events: history.events,
       async send(input: SendEmail, { token, key }: { token: string; key?: string | undefined }) {
         const { organizationId: org, domainId } = await authorize({ token }, "emails:send");

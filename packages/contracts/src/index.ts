@@ -122,6 +122,36 @@ export const email = z.object({
   status: emailStatus,
   recipients: z.array(recipient).min(1),
 });
+export const emailFilters = z.strictObject({
+  q: z
+    .string()
+    .trim()
+    .min(1)
+    .max(254)
+    .regex(/^[^\p{Cc}]+$/u)
+    .optional(),
+  status: emailStatus.optional(),
+  start: z.iso.date().optional(),
+  end: z.iso.date().optional(),
+  sort: z.enum(["asc", "desc"]).optional(),
+  page: z
+    .union([
+      z
+        .string()
+        .regex(/^[1-9]\d{0,5}$/)
+        .transform(Number),
+      z.int().min(1).max(999999),
+    ])
+    .optional(),
+});
+export type EmailFilters = z.output<typeof emailFilters>;
+export const emailPage = z.object({
+  data: z.array(
+    email.omit({ recipients: true }).extend({ to: address, recipientCount: z.int().positive() }),
+  ),
+  hasMore: z.boolean(),
+});
+export type EmailPage = z.infer<typeof emailPage>;
 export const deliveryEvent = z.object({
   id: resourceId,
   recipientId: resourceId,

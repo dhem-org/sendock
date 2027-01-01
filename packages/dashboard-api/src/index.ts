@@ -2,7 +2,6 @@ import { Router, json, type Request, type Response } from "express";
 import { z } from "zod";
 import {
   acceptInvitation,
-  sendingKey,
   testEmail,
   dashboardSession,
   invitation,
@@ -190,13 +189,43 @@ export function dashboardAdapter(options: DashboardOptions): Router {
       const { api, ctx } = scope(res);
       res.json(await api.domains[action](req.params.id, ctx));
     });
+  scoped.patch("/domains/:id", async (req, res) => {
+    const { api, ctx } = scope(res);
+    res.json(await api.domains.update(req.params.id, req.body, ctx));
+  });
+  scoped.delete("/domains/:id", async (req, res) => {
+    const { api, ctx } = scope(res);
+    await api.domains.delete(req.params.id, ctx);
+    res.sendStatus(204);
+  });
   scoped.get("/api-keys", async (req, res) => {
     const { api, ctx } = scope(res);
     res.json(await api.apiKeys.list(req.query as ListInput, ctx));
   });
   scoped.post("/api-keys", async (req, res) => {
     const { api, ctx } = scope(res);
-    res.status(201).json(await api.apiKeys.create(parse(sendingKey, req.body), ctx));
+    res.status(201).json(await api.apiKeys.create(req.body, ctx));
+  });
+  scoped.patch("/api-keys/:id", async (req, res) => {
+    const { api, ctx } = scope(res);
+    res.json(await api.apiKeys.rename(req.params.id, req.body, ctx));
+  });
+  scoped.post("/api-keys/:id/rotate", async (req, res) => {
+    const { api, ctx } = scope(res);
+    res.json(await api.apiKeys.rotate(req.params.id, ctx));
+  });
+  scoped.post("/api-keys/:id/expire", async (req, res) => {
+    const { api, ctx } = scope(res);
+    res.json(await api.apiKeys.expire(req.params.id, req.body, ctx));
+  });
+  scoped.delete("/api-keys/:id", async (req, res) => {
+    const { api, ctx } = scope(res);
+    await api.apiKeys.revoke(req.params.id, ctx);
+    res.sendStatus(204);
+  });
+  scoped.get("/emails", async (req, res) => {
+    const { api, ctx } = scope(res);
+    res.json(await api.emails.list(req.query, ctx));
   });
   scoped.post("/emails", async (req, res) => {
     const { uid, org, api, ctx } = scope(res);

@@ -24,6 +24,7 @@ export type Context = { token: string };
 export type Grant = {
   organizationId: string;
   keyId?: string;
+  requireDomainKey?: boolean;
   permissions: Permission[];
   domainId?: string | null;
   expiresAt?: string | null;

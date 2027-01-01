@@ -170,7 +170,14 @@ export function teams(pool: Pool, allowCreate: boolean) {
     async grant(userId: string, orgId: string): Promise<TeamGrant | null> {
       const organizationId = uuid(orgId);
       const role = await roleOf(pool, uuid(userId), organizationId);
-      return role ? { organizationId, role, permissions: [...permissions[role]] } : null;
+      return role
+        ? {
+            organizationId,
+            role,
+            ...(role === "developer" ? { requireDomainKey: true } : {}),
+            permissions: [...permissions[role]],
+          }
+        : null;
     },
 
     async create(userId: string, name: string): Promise<{ id: string }> {

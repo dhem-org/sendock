@@ -2,7 +2,7 @@
 
 The [OpenAPI 3.1 document](openapi.json) describes the standalone `/v1` base. Replace it with the host mount point when embedded.
 
-The [dashboard](dashboard.md) sends a single-recipient text test through the same core acceptance, outbox, worker and provider path using the current member's grant. The sending key created during onboarding is for application code, not dashboard authentication. The separate account SMTP relay handles verification, recovery and invitations, not transactional email or its events.
+The [dashboard](dashboard.md) sends a single-recipient text test through the same core acceptance, outbox, worker and provider path using the current member's grant. The Emails dashboard lists organization-wide submissions and their recipient timelines under `emails:read`; neither history nor detail responses contain bodies. The sending key created during onboarding is for application code, not dashboard authentication. The separate account SMTP relay handles verification, recovery and invitations, not transactional email or its events.
 
 ## POST /v1/emails
 
