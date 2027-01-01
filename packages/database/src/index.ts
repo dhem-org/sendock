@@ -14,6 +14,9 @@ import { historyStore, blocks } from "./history.js";
 import { webhookStore } from "./webhooks.js";
 import { usageStore, allowed, sendingState, checkQuota } from "./usage.js";
 import { dispatchStore } from "./dispatch.js";
+import { type HostHooks, hostQuery } from "./host.js";
+
+export type { HostHooks, HostQuery } from "./host.js";
 
 export { retentionBatch } from "./retention.js";
 
@@ -73,16 +76,17 @@ export type SendingRule = (
 export function postgresDatabase(
   pool: Pool,
   { sendingRule }: { sendingRule?: SendingRule } = {},
+  hooks: HostHooks = {},
 ): Database {
   const db = drizzle(pool);
   return {
-    domains: domainStore(db),
+    domains: domainStore(db, hooks.domain),
     history: historyStore(db),
     keys: keyStore(db),
     usage: usageStore(db),
     webhooks: webhookStore(db),
     findKey: lookupKey(db),
-    ...dispatchStore(db, sendingRule),
+    ...dispatchStore(db, sendingRule, hooks.claim),
     async accept(organizationId, message, request, domainId, policy) {
       return db.transaction(async (tx) => {
         const id = randomUUID();
@@ -150,7 +154,9 @@ export function postgresDatabase(
         )
           throw new SendockError("forbidden", "Recipient denied by host sending policy.");
         const denied = await blocks(tx, organizationId, to);
-        await checkQuota(tx, organizationId, state.policy, to.length - denied.size);
+        const eligibleCount = to.length - denied.size;
+        await checkQuota(tx, organizationId, state.policy, eligibleCount);
+        await hooks.intake?.(hostQuery(tx), organizationId, eligibleCount);
         await tx.insert(emails).values({
           sendingGeneration: state.sendingGeneration,
           id,

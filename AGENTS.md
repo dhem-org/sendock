@@ -41,6 +41,8 @@ Sendock is one transactional email API for standalone Node.js and embedded Expre
 - Use `@logto/react` for resource access tokens. Verify via cached JWKS, issuer, audience (support `https://api.dhem.io`), expiry, subject and required application scopes on the server. Scopes admit the app, not an organization.
 - `packages/dashboard-api` verifies identity and resolves membership via `dashboardAuth`. Sendock owns organizations, memberships, invitations, roles and grants; don't enable provider organization systems. Check membership on each scoped request. Switching never reassigns developer keys. Installation operators aren't organization owners by default.
 
+- Optional hosts can inject admission, team, dispatch and retention controls and advertise `hostedBilling`. Keep these hooks generic, transaction-local and off by default. No commercial terms, checkout SDK, credentials or vendor dependency in this project. Test standalone absence and untrusted roles. See [embedding](docs/embedding.md) and [dashboard](docs/dashboard.md).
+
 ## Invariants
 
 - Derive organization and permissions on every request, never from message fields. `auth` replaces digest lookup; `dashboardAuth` separates session proof from membership. `authorize` only narrows grants. Enforce delegation ceilings on creation **and rotation**. Bind restricted keys to registration IDs, not mutable DNS names.

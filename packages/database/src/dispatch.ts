@@ -1,4 +1,5 @@
 import type { SendingRule } from "./index.js";
+import { type HostHooks, hostQuery } from "./host.js";
 import { randomUUID } from "node:crypto";
 import { reputationGuard, enforceReputation, sendingState, allowed } from "./usage.js";
 import { blocks } from "./history.js";
@@ -11,6 +12,7 @@ import { eligible } from "./domains.js";
 export function dispatchStore(
   db: NodePgDatabase,
   sendingRule?: SendingRule,
+  claim?: HostHooks["claim"],
 ): Pick<Database, "reserveBatch" | "claim" | "finish"> {
   return {
     async reserveBatch() {
@@ -75,7 +77,8 @@ export function dispatchStore(
               organizationId: email.organizationId,
               from: email.from,
               to: recipient.address,
-            }) === true);
+            }) === true) &&
+          (!claim || (await claim(hostQuery(tx), email.organizationId)) === true);
         const block = eligiblePolicy
           ? (await blocks(tx, email.organizationId, [recipient.address])).get(
               recipient.address.toLowerCase(),

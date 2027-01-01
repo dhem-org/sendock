@@ -13,7 +13,7 @@ import {
   keyPage,
   team,
 } from "@sendock/contracts";
-import { createSendock, digest } from "@sendock/core";
+import { createSendock, digest, SendockError } from "@sendock/core";
 import { dashboardAdapter, type Identity, teams } from "@sendock/dashboard-api";
 import { migrateDatabase, postgresDatabase } from "@sendock/database";
 import express from "express";
@@ -127,6 +127,13 @@ export function dashboardTests(get: () => Stack) {
             uiOrigin,
             authenticate: async (req) => identities.get(req.get("X-Test-Host-Proof") ?? "") ?? null,
             teams: allowCreate ? service : teams(pool, false),
+            ...(!allowCreate && {
+              hostedBilling: async ({ method, user, organizationId }) => ({
+                method,
+                userId: user.id,
+                organizationId,
+              }),
+            }),
             mail: async (email, _subject, text) => {
               const token = /\/join#([a-zA-Z0-9_-]{43})(?=\s|$)/.exec(text)?.[1];
               if (!token) throw new Error("Expected a raw invitation fragment");
@@ -158,6 +165,59 @@ export function dashboardTests(get: () => Stack) {
       );
     });
 
+    it("restricts hosted billing to the current owner and rolls back failed provisioning", async () => {
+      const { pool } = get();
+      const owner = person("Host owner");
+      const member = person("Host admin");
+      const { user } = await session(owner.proof);
+      const restricted = teams(pool, true, {
+        async created(db, id, userId) {
+          const { rows } = await db.query(
+            "SELECT role FROM sendock.memberships WHERE organization_id=$1 AND user_id=$2",
+            [id, userId],
+          );
+          expect(rows[0]?.role).toBe("owner");
+          throw new SendockError("forbidden");
+        },
+        async member() {
+          throw new SendockError("forbidden");
+        },
+      });
+      await expect(restricted.create(user.id, "Rejected")).rejects.toMatchObject({
+        code: "forbidden",
+      });
+      expect(await restricted.list(user.id)).toHaveLength(0);
+      const org = await create(owner.proof, "Owner only");
+      const path = `${orgPath(org)}/billing`;
+      expect((await http(owner.proof, path)).status).toBe(404);
+      const billing = (proof: string, method = "GET") =>
+        http(
+          proof,
+          path,
+          method,
+          method === "POST" ? { organizationId: randomUUID() } : undefined,
+          {},
+          "/closed",
+        );
+      expect((await billing(member.proof)).status).toBe(404);
+      expect((await billing("")).status).toBe(401);
+      for (const method of ["GET", "POST"]) {
+        const response = await billing(owner.proof, method);
+        expect(response.headers.get("cache-control")).toBe("no-store");
+        expect(await response.json()).toEqual({ method, userId: user.id, organizationId: org });
+      }
+      expect((await invite(owner.proof, org, member.identity.email, "admin")).status).toBe(204);
+      const token = lastToken(member.identity.email);
+      const admin = await session(member.proof);
+      await expect(restricted.accept(admin.user, token)).rejects.toMatchObject({
+        code: "forbidden",
+      });
+      expect((await accept(member.proof, token)).status).toBe(200);
+      expect((await billing(member.proof, "POST")).status).toBe(403);
+      await service.transfer(user.id, org, admin.user.id, true);
+      expect((await billing(owner.proof)).status).toBe(403);
+      expect((await billing(member.proof)).status).toBe(200);
+    });
     it("isolates host identities, organization selection, and independent developer keys", async () => {
       const owner = person("Owner");
       const developer = person("Developer");

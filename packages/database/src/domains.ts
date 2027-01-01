@@ -3,6 +3,8 @@ import { type DomainStore, SendockError } from "@sendock/core";
 import { and, eq, gt, isNotNull, isNull, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { domains as d } from "./schema.js";
+import { type HostHooks, hostQuery } from "./host.js";
+import { sendingState } from "./usage.js";
 
 export const activeDomain = (org: string, id: string) =>
   and(eq(d.organizationId, org), eq(d.id, id), isNull(d.deletedAt));
@@ -37,23 +39,31 @@ function changed(row: typeof d.$inferSelect | undefined) {
   return view(row);
 }
 
-export function domainStore(db: NodePgDatabase): DomainStore {
+export function domainStore(db: NodePgDatabase, register?: HostHooks["domain"]): DomainStore {
   const next = sql`${d.revision}+1`;
   const version = (org: string, id: string, revision: number) =>
     and(activeDomain(org, id), eq(d.revision, revision));
   return {
     async register(organizationId, name, challenge, providerReady) {
-      const [row] = await db
-        .insert(d)
-        .values({ organizationId, name, challenge, providerReady })
-        .onConflictDoNothing()
-        .returning();
-      if (!row)
-        throw new SendockError(
-          "domain_conflict",
-          "This domain is already registered in your organization.",
-        );
-      return view(row);
+      const insert = async (tx: NodePgDatabase) => {
+        const [row] = await tx
+          .insert(d)
+          .values({ organizationId, name, challenge, providerReady })
+          .onConflictDoNothing()
+          .returning();
+        if (!row)
+          throw new SendockError(
+            "domain_conflict",
+            "This domain is already registered in your organization.",
+          );
+        return view(row);
+      };
+      if (!register) return insert(db);
+      return db.transaction(async (tx) => {
+        await sendingState(tx, organizationId, "no key update");
+        await register(hostQuery(tx), organizationId);
+        return insert(tx);
+      });
     },
     async get(org, id) {
       const [row] = await db.select().from(d).where(activeDomain(org, id));

@@ -17,10 +17,17 @@ import { json, type Request, type Response, Router } from "express";
 import { z } from "zod";
 import type { Identity, teams } from "./teams.js";
 
-export { type Identity, teams } from "./teams.js";
+export { type Identity, type TeamHooks, teams } from "./teams.js";
 
 export type DashboardOptions = {
   uiOrigin: string;
+  hostedBilling?: (input: {
+    method: "GET" | "POST";
+    organizationId: string;
+    user: DashboardSession["user"];
+    fresh: boolean;
+    body: unknown;
+  }) => Promise<unknown>;
   authenticate: (request: Request) => Promise<Identity | null>;
   teams: ReturnType<typeof teams>;
   provider: DashboardSession["provider"];
@@ -119,6 +126,28 @@ export function dashboardAdapter(options: DashboardOptions): Router {
   const scope = (
     res: Response,
   ): { org: string; uid: string; ctx: { token: string }; api: Sendock } => res.locals.scope;
+  const billing = options.hostedBilling;
+  if (billing) {
+    const handle = async (req: Request, res: Response) => {
+      const { org, uid } = scope(res);
+      const { user, fresh } = actor(res);
+      const grant = await teams.grant(uid, org);
+      if (!grant) throw new SendockError("not_found");
+      if (grant.role !== "owner") throw new SendockError("forbidden");
+      const method = req.method === "POST" ? "POST" : "GET";
+      res.json(
+        await billing({
+          method,
+          organizationId: org,
+          user,
+          fresh,
+          body: method === "POST" ? req.body : undefined,
+        }),
+      );
+    };
+    scoped.get("/billing", handle);
+    scoped.post("/billing", handle);
+  }
   scoped.get("/members", async (_, res) => {
     const { uid, org } = scope(res);
     res.json(team.parse(await teams.members(uid, org)));

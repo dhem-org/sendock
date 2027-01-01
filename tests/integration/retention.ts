@@ -120,7 +120,10 @@ export function retentionTests(stack: () => Awaited<ReturnType<typeof start>>) {
       });
       expect(await credentials()).toEqual(overlap);
       expect(await timeline()).toEqual(original);
-      expect(await retentionBatch(pool, { ...policy, batch: 1, historyDays: 15 })).toEqual({
+      expect(await retentionBatch(pool, { ...policy, organizationId: randomUUID() })).toEqual(none);
+      expect(
+        await retentionBatch(pool, { ...policy, organizationId: org, batch: 1, historyDays: 15 }),
+      ).toEqual({
         content: 1,
         history: 0,
         webhooks: 1,
@@ -131,7 +134,10 @@ export function retentionTests(stack: () => Awaited<ReturnType<typeof start>>) {
         previous_secret: null,
         cleared: true,
       });
-      expect(await retentionBatch(pool, { ...policy, batch: 2 })).toEqual({ ...none, history: 2 });
+      expect(await retentionBatch(pool, { ...policy, organizationId: org, batch: 2 })).toEqual({
+        ...none,
+        history: 2,
+      });
       expect(await retentionBatch(pool, policy)).toEqual({ ...none, history: 2 });
       expect(await retentionBatch(pool, policy)).toEqual(none);
       expect(await timeline()).toEqual([]);

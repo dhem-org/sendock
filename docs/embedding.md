@@ -227,6 +227,20 @@ try {
 
 The optional `sendingRule({organizationId,from,to})` is an additional deny-only check, not persisted by `configurePolicy`. Inject the same rule when constructing the database adapter on **every** HTTP and dispatch host. It runs synchronously under transaction locks; use pure, local decisions only. Never perform I/O there. Omit it for the standard installation. A host can replace the built-in request buckets with `createSendock({database, requestLimiter: async grant => ...})` returning null for allow or positive seconds to retry. Apply a replacement consistently; it does not bypass durable recipient quotas.
 
+### Transactional host checks
+
+For checks that need current database state, the optional third argument to `postgresDatabase(pool, {}, hooks)` accepts `HostHooks` from `@sendock/backend/database`. All callbacks run inside the operation's transaction, under the organization lock. Use only the supplied `query` tagged template (returns a row array; interpolations bind values, not identifiers). Do not retain it, open another connection, call a service or wait on unrelated locks. Use the same organization lock before changing host policy. Standalone installations need no hooks or extra tables.
+
+- `intake(query, organizationId, recipients)` runs after built-in checks and before inserting a new message. `recipients` excludes local suppressions and can be zero. Replays skip the callback. Throw `SendockError` to deny; any error rolls back intake and idempotency together. Use PostgreSQL `now()` for the same instant as the message's default intake timestamp.
+- `domain(query, organizationId)` runs before registration. Throw to deny. Count active registrations with `deleted_at IS NULL`, not just verified domains.
+- `claim(query, organizationId)` must return `true` to dispatch. A negative decision is terminal (`policy_ineligible`); throw on transient database faults to roll back the claim instead. Expired handoffs remain ambiguous. Do not charge a reservation twice or recheck a now-exhausted allowance here.
+
+`teams(pool, allowCreate, hooks)` accepts optional `created(db, organizationId, userId)` after the initial owner is inserted, and `member(db, organizationId)` before accepting a non-owner invitation. Use `db.query(text, values)` within that transaction. Failure rolls back creation or leaves the invitation unconsumed. An operator's owner bootstrap is not a regular member addition. Existing and externally created organizations require independent provisioning.
+
+`dashboardAdapter({ ...options, hostedBilling })` optionally mounts GET and POST `/organizations/:orgId/billing` for the current owner only. The handler receives `{ method, organizationId, user, fresh, body }` and returns a public JSON value. `user` is the verified dashboard user; `body` is untrusted and undefined for reads. Validate commands, use only server-side account mappings, and require fresh proof where appropriate. Do not return credentials or arbitrary provider responses. Enable the matching [dashboard](dashboard.md) extension only on that host.
+
+For per-organization expiry, supply `organizationId` to `retentionBatch(pool, { organizationId, batch, apply, contentDays, historyDays, webhookDays })`. Omitting it retains installation-wide behavior. Preview with `apply: false` before deleting data. See [operations](operations.md#retention).
+
 ## Deliver customer webhooks
 
 For HTTP only, pass `createSendock({ database, webhooks: { encryptionKey } })`. Reads, disable and delete work without a key. Use a separate queue and worker for [customer notifications](webhooks.md), even inside an existing worker process:
