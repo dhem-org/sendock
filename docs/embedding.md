@@ -40,7 +40,10 @@ By default each request looks up the bearer token's SHA-256 digest. To integrate
 
 ## Dashboard and developer credentials
 
-Keep the bearer API for developer keys. To use the [Sendock dashboard](dashboard.md) with an existing product login, add the optional `@sendock/dashboard-api` workspace. Mount it before global body parsers, after the host's session middleware. This example assumes a same-origin host and an existing `pool`. `readVerifiedSession` and `sendAccountMail` are **host implementations**, not Sendock dependencies.
+Keep the bearer API for developer keys. For the optional UI, see the [dashboard setup](dashboard.md) and [host integration example](https://github.com/dhem-org/sendock/blob/main/docs/embedding.md#dashboard-and-developer-credentials).
+
+<!-- repo-only:start -->
+To use the [Sendock dashboard](dashboard.md) with an existing product login, add the optional `@sendock/dashboard-api` workspace. Mount it before global body parsers, after the host's session middleware. This example assumes a same-origin host and an existing `pool`. `readVerifiedSession` and `sendAccountMail` are **host implementations**, not Sendock dependencies.
 
 ```ts
 import { dashboardAdapter, teams } from "@sendock/dashboard-api";
@@ -80,6 +83,8 @@ app.get("/config.json", (_, res) =>
 Serve the built SPA with the [static hosting rules](dashboard.md#static-ui-and-source-development). Host login/logout URLs should return to the dashboard; protect sign-out against CSRF. Keep issuer namespaces stable, unique and distinct from `sendock:standalone`. Verify expiry, revocation, account status and email, never client-supplied identity headers. Host frontends on another origin require exact-origin credentialed CORS, including preflights, and same-site session cookies. The adapter requires `X-Sendock-Dashboard: 1` and checks the UI Origin on mutations. Keep host CSRF protections enabled. Host owns its resources, identity lifecycle, mail transport and safe error logging. Provision the [first owner](dashboard.md#self-hosting-and-upgrades) with the same operator CLI.
 
 Internally `dashboardAuth` separates verified session proof from the active membership lookup. A host that calls core directly can still use `dashboardAuth(verifySessionBearer, resolveCurrentGrant)` as its `auth` option on a **separate** instance. The default Express adapter only extracts bearer tokens. `authorize` can only narrow the resulting [permissions](api-keys.md#permissions), including delegation. Never fall back to another method after failed authentication. Switching organizations, revoking a session and removing a member don't reassign or revoke existing developer credentials.
+
+<!-- repo-only:end -->
 
 ## DNS and provider extensions
 

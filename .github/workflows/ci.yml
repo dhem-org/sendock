@@ -19,7 +19,9 @@ jobs:
       - run: bun run lint
       - run: bun run typecheck
       - run: bun run openapi && git diff --exit-code -- docs/openapi.json docs/dashboard.openapi.json
+      - run: bun run docs:build
       - run: bun run test
       - run: bun run test:integration
       - run: bunx playwright install --with-deps chromium
+      - run: bun run --cwd apps/docs test
       - run: bun run test:browser

@@ -1,0 +1,32 @@
+---
+import { ArrowRight, BookOpen, FileText, Globe, KeyRound, MailCheck, Webhook } from "@lucide/astro";
+const { entry } = Astro.locals.starlightRoute;
+const home = entry.id === "docs";
+const resources = [
+  [KeyRound, "API keys", "api-keys"],
+  [Globe, "Sender domains", "domains"],
+  [MailCheck, "Email delivery", "delivery"],
+  [Webhook, "Webhooks", "webhooks"],
+] as const;
+---
+{home ? <>
+  <section class="intro">
+    <div class="kicker">Developer guides</div>
+    <h1 id="_top">{entry.data.title}</h1>
+    <p>Send transactional email from Node.js or mount the same API in Express 5.</p>
+    <div class="actions">
+      <a class="primary" href="/docs/quickstart/">Quickstart <ArrowRight size={17}/></a>
+      <a href="/docs/reference/"><BookOpen size={16}/> API reference</a>
+    </div>
+    <img src="/mail.svg" width="360" height="240" alt=""/>
+  </section>
+  <nav class="resources" aria-label="Explore guides">
+    {resources.map(([Icon,label,path])=><a href={`/docs/${path}/`}><Icon size={19}/>{label}</a>)}
+  </nav>
+</> : <>
+  {entry.id !== "404" && <div class="bar">
+    <div class="kicker">{entry.id.startsWith("docs/reference")?"API reference":"Guides"}</div>
+    <a href={`/${entry.id}.md`}><FileText size={15}/> Markdown</a>
+  </div>}
+  <h1 id="_top">{entry.data.title}</h1>
+</>}

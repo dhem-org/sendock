@@ -14,6 +14,16 @@
       "!!**/.ignore"
     ]
   },
+  "overrides": [
+    {
+      "includes": ["apps/docs/**/*.astro"],
+      "linter": {
+        "rules": {
+          "correctness": { "noUnusedImports": "off", "noUnusedVariables": "off" }
+        }
+      }
+    }
+  ],
   "formatter": {
     "indentStyle": "space",
     "lineWidth": 100

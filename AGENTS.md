@@ -20,9 +20,13 @@ Sendock is one transactional email API for standalone Node.js and embedded Expre
 - `packages/queue` owns BullMQ connections. Use dedicated noeviction Redis per installation. Only recipient IDs enter `sendock-dispatch`, only delivery IDs enter `sendock-webhooks`. `packages/worker` runs independent `createWorker` and `createWebhookWorker` relays/consumers. `apps/runtime` owns standalone config and CLI tasks. Close workers and feedback pollers before publishers, clients and pools.
 - SMTP/Mailpit is default. `packages/provider-ses` is optional, dynamically loaded by runtime. Implement `Provider.send` per recipient; keep control-plane calls in `ProviderDomains.inspect`, not dispatch. Align provider policies across API and worker. Provision only with fresh proof and explicit authority; never overwrite existing identities. See [SES setup](docs/ses.md).
 
+## Public documentation
+
+- `apps/docs`: Astro + Starlight. Run `bun run docs:dev` or `bun run docs:build` (includes link and output checks). [Authoring](apps/docs/README.md). Edit canonical guides in `docs/`, not generated pages. Only `docs/openapi.json` feeds the reference. Keep the explorer offline and credential-free.
+
 ## [Dashboard](docs/dashboard.md)
 
-- `apps/dashboard`: Vite + React SPA. `bun run dashboard:dev` proxies `/config.json` to port 3000; set API's `SENDOCK_UI_ORIGIN=http://127.0.0.1:5173`. Express or static hosting serves the same build. Only public settings at runtime. No SSR; reserve Next.js + Fumadocs for docs.
+- `apps/dashboard`: Vite + React SPA. `bun run dashboard:dev` proxies `/config.json` to port 3000; set API's `SENDOCK_UI_ORIGIN=http://127.0.0.1:5173`. Express or static hosting serves the same build. Only public settings at runtime. No SSR.
 - `bun run test:browser` needs Compose and Chromium (`bunx playwright install chromium` or `CHROMIUM_PATH`). It builds first; don't overlap Vite builds. Check both serving modes and themes at 1280/820/390/320px. Stack tables by available page width, not viewport width.
 - Use TanStack Router/Query/Table, Tailwind + shadcn/ui, React Hook Form + Zod, Lucide and Sonner. Use Recharts only for real data. Scope query caches by identity and organization. Extend `src/ui.tsx`, `components/ui` and semantic tokens in `src/style.css`. Follow the [Page, Panel and responsive table conventions](docs/dashboard.md#dashboard-design-conventions).
 - `SENDOCK_DASHBOARD` defaults off. `packages/dashboard-auth` mounts Better Auth before parsers for standalone. Logto for Cloud, host proof for embedding. No provider dependencies in core. Keep account SMTP independent; Mailpit locally. Operator `bun run owner <private-file> <email> [org-id]` is separate from developer key bootstrap.

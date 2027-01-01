@@ -28,6 +28,8 @@
     "seed:dev": "tsc -b apps/runtime && node apps/runtime/dist/seed.js",
     "openapi": "tsc -b packages/contracts && node packages/contracts/dist/generate.js",
     "owner": "tsc -b apps/runtime && node apps/runtime/dist/owner.js",
+    "docs:dev": "bun run --cwd apps/docs dev",
+    "docs:build": "bun run --cwd apps/docs build",
     "dashboard:dev": "tsc -b packages/contracts && bun run --cwd apps/dashboard dev",
     "dashboard:build": "bun run --cwd apps/dashboard build",
     "test:browser": "bun run build && playwright test"

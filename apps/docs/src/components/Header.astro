@@ -1,0 +1,16 @@
+---
+import Search from "@astrojs/starlight/components/Search.astro";
+import ThemeSelect from "@astrojs/starlight/components/ThemeSelect.astro";
+import { ArrowUpRight } from "@lucide/astro";
+const reference = Astro.url.pathname.startsWith("/docs/reference/");
+---
+<header class="mast">
+  <a class="brand" href="/docs/"><img src="/mark.svg" alt="" width="29" height="29"/>Sendock<span>Docs</span></a>
+  <Search />
+  <nav aria-label="Documentation">
+    <a href="/docs/" aria-current={!reference ? "true" : undefined}>Guides</a>
+    <a href="/docs/reference/" aria-current={reference ? "true" : undefined}>API reference</a>
+    <a href="https://github.com/dhem-org/sendock">GitHub <ArrowUpRight size={15}/></a>
+    <ThemeSelect/>
+  </nav>
+</header>
