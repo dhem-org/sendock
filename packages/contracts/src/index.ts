@@ -1,6 +1,7 @@
 import { z } from "zod";
 export * from "./management.js";
 export * from "./usage.js";
+export * from "./dashboard.js";
 export * from "./webhooks.js";
 import { webhookEvent } from "./webhooks.js";
 import { resourceId } from "./management.js";
@@ -36,6 +37,12 @@ export const sendEmail = z.union([
   z.strictObject({ ...headers, text: body, html: body.optional() }),
   z.strictObject({ ...headers, html: body }),
 ]);
+export const testEmail = z.strictObject({
+  from: address,
+  to: address,
+  subject: headers.subject.trim().min(1),
+  text: body.trim().min(1),
+});
 export const idempotencyKey = z.string().regex(/^[A-Za-z0-9_.:-]{1,128}$/);
 export const emailId = z.uuid();
 export const acceptance = z.object({ id: emailId });

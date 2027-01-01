@@ -144,7 +144,12 @@ export function expressAdapter({
     res.sendStatus(204);
   });
 
-  const handle: ErrorRequestHandler = (error, _req, res, _next) => {
+  router.use(apiErrors(report));
+  return router;
+}
+
+export function apiErrors(report: Sendock["report"]): ErrorRequestHandler {
+  return (error, _req, res, _next) => {
     let code: ErrorCode = "internal_error";
     if (error instanceof SendockError) code = error.code;
     else if (error?.type === "entity.too.large") code = "payload_too_large";
@@ -156,6 +161,4 @@ export function expressAdapter({
       .status(codes[code])
       .json({ error: { code, message: error instanceof SendockError ? error.hint : undefined } });
   };
-  router.use(handle);
-  return router;
 }

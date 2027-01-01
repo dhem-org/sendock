@@ -13,6 +13,18 @@
     },
     {
       "path": "../../packages/express"
+    },
+    {
+      "path": "../../packages/dashboard-api"
+    },
+    {
+      "path": "../../packages/dashboard-auth"
+    },
+    {
+      "path": "../../packages/core"
+    },
+    {
+      "path": "../../packages/contracts"
     }
   ]
 }

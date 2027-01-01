@@ -54,6 +54,17 @@ services:
     environment:
       <<: *db
       SENDOCK_HOST: 0.0.0.0
+      NODE_ENV: development
+      SENDOCK_DASHBOARD: ${SENDOCK_DASHBOARD:-off}
+      SENDOCK_API_ORIGIN: http://127.0.0.1:${API_HOST_PORT:-3000}
+      SENDOCK_UI_ORIGIN: ${SENDOCK_UI_ORIGIN:-}
+      SENDOCK_AUTH_SECRET: ${SENDOCK_AUTH_SECRET:-}
+      SENDOCK_AUTH_FROM: accounts@sendock.test
+      SENDOCK_AUTH_SMTP_HOST: mailpit
+      SENDOCK_AUTH_SMTP_PORT: 1025
+      SENDOCK_REGISTRATION: ${SENDOCK_REGISTRATION:-invite}
+      SENDOCK_ALLOW_ORG_CREATION: ${SENDOCK_ALLOW_ORG_CREATION:-false}
+      SENDOCK_MAILPIT: "true"
       SENDOCK_WEBHOOK_KEY: ${SENDOCK_WEBHOOK_KEY:-}
     pull_policy: never
     depends_on:

@@ -2,6 +2,8 @@
 
 The [OpenAPI 3.1 document](openapi.json) describes the standalone `/v1` base. Replace it with the host mount point when embedded.
 
+The [dashboard](dashboard.md) sends a single-recipient text test through the same core acceptance, outbox, worker and provider path using the current member's grant. The sending key created during onboarding is for application code, not dashboard authentication. The separate account SMTP relay handles verification, recovery and invitations, not transactional email or its events.
+
 ## POST /v1/emails
 
 Use `Authorization: Bearer <key>` with `emails:send` and an uncompressed JSON body (maximum 256 KiB). Supply `from`, `to`, `subject` and at least one of `text` or `html`. Use plain email addresses, not display names. The sender must match an enabled, [verified domain](domains.md) in the authenticated organization and any key restriction. Additional configured provider records must pass. Use the ASCII IDNA form of internationalized names.

@@ -5,7 +5,14 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!!**/dist", "!!**/node_modules", "!!docs/openapi.json", "!!**/.ignore"]
+    "includes": [
+      "**",
+      "!!**/dist",
+      "!!**/node_modules",
+      "!!docs/openapi.json",
+      "!!docs/dashboard.openapi.json",
+      "!!**/.ignore"
+    ]
   },
   "formatter": {
     "indentStyle": "space",

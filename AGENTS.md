@@ -5,7 +5,7 @@ Sendock is one transactional email API for standalone Node.js and embedded Expre
 ## Commands (repository root)
 
 - Bun 1.4.5 workspaces; Node.js 24 runtime. Install with `bun install --frozen-lockfile`. After dependency changes run `bun install` and review manifests, references and `bun.lock`.
-- ESM exports resolve to built `dist/` files. `bun run build` uses TypeScript project references; `bun run typecheck` also checks tests. Run `bun run lint`, `bun run format:check` and `bun run test` (Vitest, **not** Bun's native runner). Format with `bun run format`.
+- ESM exports resolve to built `dist/` files. `bun run build` builds TS references and Vite; `bun run typecheck` includes tests and the SPA. Run `bun run lint`, `bun run format:check` and `bun run test` (Vitest, **not** Bun's native runner). Format with `bun run format`.
 - Run `bun run test:integration` for sending, auth or persistence changes. Requires Docker Compose v2 or newer. Tests own a disposable project on random loopback ports, exercise both hosts, create a temporary upgrade database, stop workers and flush **only the test Redis** before teardown. Use only Mailpit, loopback, mocked AWS clients and controlled DNS. No live AWS or external mail. Keep BuildKit optional.
 - Local: `export SENDOCK_DEV_KEY="$(openssl rand -hex 32)"`, then `docker compose up --build --wait`. Setup migrates and seeds; `docker compose down` preserves PostgreSQL. For source processes follow [embedding](docs/embedding.md): `bun run migrate`, `NODE_ENV=development bun run seed:dev`, `bun run dev`. Don't overlap Compose ports. `bun run embedded` needs only `DATABASE_URL` and an existing worker for delivery.
 - Operator controls: `bun run policy "$ORG_ID" operator-id /private/policy.json` replaces policy; use `suspend` or `restore` instead of the file for incidents. Requires `DATABASE_URL`. Never mount `configurePolicy` or trust customer-supplied policy/actor IDs. See [usage](docs/usage.md).
@@ -13,12 +13,21 @@ Sendock is one transactional email API for standalone Node.js and embedded Expre
 
 ## Boundaries
 
-- `packages/contracts`: Zod requests/responses. Run `bun run openapi` and review `docs/openapi.json` after changes; CI checks drift. Keep the future MIT SDK independent of AGPL runtime packages.
+- `packages/contracts`: Zod requests/responses. Run `bun run openapi` and review `docs/openapi.json` and `docs/dashboard.openapi.json` after changes; CI checks drift. Keep the future MIT SDK independent of AGPL runtime packages.
 - `packages/core`: strict Node-compatible TypeScript. `createSendock({ database })` serves HTTP operations; add both `queue` and `provider` for dispatch. No environment reads, migrations, connections or startup on library import. Hosts own injected resources.
 - `packages/express`: mount before global body parsers at the versioned prefix. Keep validation and authorization in core; map only safe errors here. `examples/embedded` is a real host, not a second implementation.
 - `packages/database`: caller-owned pg Pool. Keep Drizzle mappings, reviewed SQL in `migrations/` and journal aligned. Append migrations; never push a schema or edit an applied migration. Only use the `sendock` schema.
 - `packages/queue` owns BullMQ connections. Use dedicated noeviction Redis per installation. Only recipient IDs enter `sendock-dispatch`, only delivery IDs enter `sendock-webhooks`. `packages/worker` runs independent `createWorker` and `createWebhookWorker` relays/consumers. `apps/runtime` owns standalone config and CLI tasks. Close workers and feedback pollers before publishers, clients and pools.
 - SMTP/Mailpit is default. `packages/provider-ses` is optional, dynamically loaded by runtime. Implement `Provider.send` per recipient; keep control-plane calls in `ProviderDomains.inspect`, not dispatch. Align provider policies across API and worker. Provision only with fresh proof and explicit authority; never overwrite existing identities. See [SES setup](docs/ses.md).
+
+## [Dashboard](docs/dashboard.md)
+
+- `apps/dashboard`: Vite + React SPA. `bun run dashboard:dev` proxies `/config.json` to port 3000; set API's `SENDOCK_UI_ORIGIN=http://127.0.0.1:5173`. Express or static hosting serves the same build. Only public settings at runtime. No SSR; reserve Next.js + Fumadocs for docs.
+- `bun run test:browser` needs Compose and Chromium (`bunx playwright install chromium` or `CHROMIUM_PATH`). It builds first; don't overlap Vite builds. Check both serving modes, themes and screen sizes.
+- Use TanStack Router/Query/Table, Tailwind + shadcn/ui, React Hook Form + Zod, Lucide and Sonner. Use Recharts only for real data. Scope query caches by identity and organization. Extend `src/ui.tsx`, `components/ui` and semantic tokens in `src/style.css`.
+- `SENDOCK_DASHBOARD` defaults off. `packages/dashboard-auth` mounts Better Auth before parsers for standalone. Logto for Cloud, host proof for embedding. No provider dependencies in core. Keep account SMTP independent; Mailpit locally. Operator `bun run owner <private-file> <email> [org-id]` is separate from developer key bootstrap.
+- Use `@logto/react` for resource access tokens. Verify via cached JWKS, issuer, audience (support `https://api.dhem.io`), expiry, subject and required application scopes on the server. Scopes admit the app, not an organization.
+- `packages/dashboard-api` verifies identity and resolves membership via `dashboardAuth`. Sendock owns organizations, memberships, invitations, roles and grants; don't enable provider organization systems. Check membership on each scoped request. Switching never reassigns developer keys. Installation operators aren't organization owners by default.
 
 ## Invariants
 
