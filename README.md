@@ -6,6 +6,7 @@ Run a transactional email API on its own or mount it inside Express 5. Both use 
 
 ## Choose your starting point
 
+- **Permission-based marketing:** [Manage contacts, consent, audiences and segments](docs/marketing.md). Marketing dispatch is opt-in and uses a separate queue.
 - **Dashboard:** [Set up your first owner and send through Mailpit](docs/dashboard.md#first-send-locally). No AWS, public DNS or Dhem account. The optional dashboard supports verified accounts, recovery, invitations, multiple organizations, domain checks, scoped sending keys and real test-email status.
 - **Developer tools:** [Local CLI](docs/cli.md), [read-only docs MCP](docs/agents.md), [agent skill](docs/skills.md) and [machine-readable docs](docs/machine-readable.md).
 - **Self-hosting:** [Production Compose, backup and restore, monitoring, upgrades and retention](docs/operations.md). Use the separate production file, not the development quickstart.

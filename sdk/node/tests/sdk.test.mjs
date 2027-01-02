@@ -57,11 +57,18 @@ test("retries only safe requests, preserving bytes and respecting retry-after", 
     },
     async () => {
       await assert.rejects(client.sendEmail(body), { code: "network_error" });
+      await assert.rejects(
+        client.marketingChange({
+          action: "upsert",
+          contacts: [{ email: body.to, properties: { score: 1, active: false } }],
+        }),
+        { code: "network_error" },
+      );
       await assert.rejects(client.rotateApiKey("id"), { code: "network_error" });
       await assert.rejects(client.sendEmail(body, { idempotencyKey: " " }), TypeError);
     },
   );
-  assert.equal(calls, 2);
+  assert.equal(calls, 3);
   const seen = [];
   const start = Date.now();
   await mock(

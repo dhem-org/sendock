@@ -23,6 +23,8 @@ import {
 
 const s = pgSchema("sendock");
 const time = (name: string) => timestamp(name, { withTimezone: true });
+const classification = () =>
+  text("classification").$type<"transactional" | "marketing">().notNull().default("transactional");
 const org = () => uuid("organization_id").notNull();
 const recipientId = () => uuid("recipient_id").notNull();
 const status = s.enum("recipient_status", recipientStates);
@@ -91,6 +93,9 @@ export const domains = s.table("domains", {
   verifiedAt: time("verified_at"),
 });
 export const emails = s.table("emails", {
+  classification: classification(),
+  topicId: uuid("topic_id"),
+  marketingGeneration: integer("marketing_generation"),
   id: uuid().defaultRandom().primaryKey(),
   organizationId: org(),
   domainId: uuid("domain_id"),
@@ -110,6 +115,8 @@ export const requests = s.table("idempotency", {
   emailId: uuid("email_id").notNull(),
 });
 export const recipients = s.table("recipients", {
+  contactId: uuid("contact_id"),
+  consentGeneration: integer("consent_generation"),
   id: uuid().defaultRandom().primaryKey(),
   emailId: uuid("email_id").notNull(),
   position: integer().notNull(),
@@ -183,6 +190,7 @@ export const attempts = s.table("webhook_attempts", {
   error: text().$type<WebhookAttempt["error"]>(),
 });
 export const outbox = s.table("outbox", {
+  classification: classification(),
   recipientId: recipientId().primaryKey(),
   runAt: time("run_at").defaultNow().notNull(),
   relayAt: time("relay_at").defaultNow().notNull(),

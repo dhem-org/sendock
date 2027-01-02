@@ -85,7 +85,7 @@ server.registerTool(
   "discover_api",
   {
     description:
-      "Omit name to list public methods, paths, operation IDs and schemas. Supply an exact operationId or schema name for the OpenAPI definition.",
+      "Omit name to list public methods, paths, operation IDs and schemas. Supply an exact operationId or schema name for the OpenAPI definition, e.g. marketingQuery or MarketingChange. Documentation only; never submit contact data.",
     annotations,
     inputSchema: { name: name.optional() },
   },

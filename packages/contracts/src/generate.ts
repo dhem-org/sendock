@@ -5,7 +5,17 @@ import * as c from "./index.js";
 
 const schema = (value: z.ZodType) => z.toJSONSchema(value, { io: "input" });
 const models = {
-  SendEmail: c.sendEmail,
+  SendEmail: c.sendEmail.meta({
+    dependentSchemas: {
+      topicId: {
+        required: ["classification"],
+        properties: { classification: { const: "marketing" } },
+      },
+    },
+  }),
+  MarketingQuery: c.marketingQuery,
+  MarketingChange: c.marketingChange,
+  MarketingResult: c.marketingResult,
   Acceptance: c.acceptance,
   Email: c.email,
   EventPage: c.eventPage,
@@ -79,7 +89,7 @@ function operation(
       400: error("Invalid request"),
       401: error("Invalid, expired or revoked bearer token"),
       403: error("Permission, delegation or sender denied"),
-      ...(parameters.includes(pathId) || input === "CreateKey"
+      ...(parameters.includes(pathId) || input === "CreateKey" || output === "MarketingResult"
         ? { 404: error("Not found in this organization") }
         : {}),
       ...(conflict ? { 409: error(conflict) } : {}),
@@ -132,12 +142,17 @@ const spec = {
   },
   paths: {
     "/emails": {
-      post: operation("sendEmail", "emails:send. Durable acceptance or replay.", "Acceptance", {
-        status: 202,
-        input: "SendEmail",
-        parameters: [{ name: "Idempotency-Key", in: "header", schema: schema(c.idempotencyKey) }],
-        conflict: "Key already used for another request",
-      }),
+      post: operation(
+        "sendEmail",
+        "emails:send for transactional mail (default); marketing:send for marketing mail. Only marketing accepts topicId. Durable acceptance or replay.",
+        "Acceptance",
+        {
+          status: 202,
+          input: "SendEmail",
+          parameters: [{ name: "Idempotency-Key", in: "header", schema: schema(c.idempotencyKey) }],
+          conflict: "Key already used for another request",
+        },
+      ),
     },
     "/emails/{id}": {
       get: operation("getEmail", "emails:read. Current recipient outcomes.", "Email", {
@@ -152,6 +167,22 @@ const spec = {
         {
           parameters: [...id, ...page],
         },
+      ),
+    },
+    "/marketing/query": {
+      post: operation(
+        "marketingQuery",
+        "contacts:read. List or filter contacts, inspect contact detail and consent history, or get an overview of audiences, segments, topics and settings.",
+        "MarketingResult",
+        { input: "MarketingQuery" },
+      ),
+    },
+    "/marketing/change": {
+      post: operation(
+        "marketingChange",
+        "contacts:write; settings require marketing:manage. Import or update contacts, manage audiences, segments and topics, or record consent with evidence. Upsert never grants consent.",
+        "MarketingResult",
+        { input: "MarketingChange", conflict },
       ),
     },
     "/suppressions": {

@@ -63,10 +63,13 @@ export function keyService(store: KeyStore, requireAccess: RequireAccess) {
       );
       if (grant.requireDomainKey && !key.domainId)
         throw new SendockError("invalid_request", "Select a sending domain.");
-      if (key.domainId && key.permissions.some((p) => p !== "emails:send"))
+      if (
+        key.domainId &&
+        key.permissions.some((p) => p !== "emails:send" && p !== "marketing:send")
+      )
         throw new SendockError(
           "invalid_request",
-          "Domain-restricted keys require only emails:send.",
+          "Domain-restricted keys allow only emails:send or marketing:send.",
         );
       if (key.expiresAt && Date.parse(key.expiresAt) <= Date.now())
         throw new SendockError("invalid_request", "expiresAt must be in the future.");

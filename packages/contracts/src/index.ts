@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 export * from "./dashboard.js";
+export * from "./marketing.js";
 export * from "./management.js";
 export * from "./usage.js";
 export * from "./webhooks.js";
@@ -18,6 +19,8 @@ const address = z
 const validText = (value: string) => !value.includes("\0") && value.isWellFormed();
 const body = z.string().min(1).max(100_000).refine(validText);
 const headers = {
+  classification: z.enum(["transactional", "marketing"]).optional(),
+  topicId: z.uuid().optional(),
   from: address,
   to: z.union([
     address,
@@ -35,10 +38,12 @@ const headers = {
     .regex(/^[^\r\n]+$/u)
     .refine(validText),
 };
-export const sendEmail = z.union([
-  z.strictObject({ ...headers, text: body, html: body.optional() }),
-  z.strictObject({ ...headers, html: body }),
-]);
+export const sendEmail = z
+  .union([
+    z.strictObject({ ...headers, text: body, html: body.optional() }),
+    z.strictObject({ ...headers, html: body }),
+  ])
+  .refine((v) => v.topicId === undefined || v.classification === "marketing");
 export const testEmail = z.strictObject({
   from: address,
   to: address,
@@ -117,6 +122,8 @@ export const recipient = z.object({
   attempts: z.int().nonnegative(),
 });
 export const email = z.object({
+  classification: z.enum(["transactional", "marketing"]).optional(),
+  topicId: z.uuid().nullable().optional(),
   id: emailId,
   from: address,
   subject: headers.subject,

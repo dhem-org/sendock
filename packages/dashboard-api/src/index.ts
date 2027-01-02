@@ -311,6 +311,14 @@ export function dashboardAdapter(options: DashboardOptions): Router {
     await api.suppressions.remove(req.params.id, ctx);
     res.sendStatus(204);
   });
+  scoped.post("/marketing/query", async (req, res) => {
+    const { api, ctx } = scope(res);
+    res.json(await api.marketing.query(req.body, ctx));
+  });
+  scoped.post("/marketing/change", async (req, res) => {
+    const { api, ctx } = scope(res);
+    res.json(await api.marketing.change(req.body, ctx));
+  });
   scoped.get("/usage", async (req, res) => {
     const { api, ctx } = scope(res);
     res.status(200).json(await api.usage.list(req.query, ctx));

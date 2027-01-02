@@ -13,12 +13,14 @@ bun run backend:pack
 bun run backend:check
 ```
 
-Copy `distribution/backend/dist/sendock-backend-0.2.0.tgz` into your application's `vendor/`. From that project's root, choose **one** package manager:
+For [marketing](marketing.md), also configure the [second delivery lane](marketing-runtime.md). A `sendingRule` receives the persisted classification at claim. Host `marketing(query, organizationId)` returns `enabled` for dispatch, `contactLimit`, `monthlyLimit`, `sharedLimit`, `reservation`, and optionally `periodUsed` (marketing consumption when the host period differs from UTC month). Use null for unlimited ceilings. Do not call network services from a host hook. The intake and claim hooks additionally receive the classification; recheck host suspension and marketing eligibility in worker processes too.
+
+Copy `distribution/backend/dist/sendock-backend-0.4.0.tgz` into your application's `vendor/`. From that project's root, choose **one** package manager:
 
 ```sh
-npm install --save-exact ./vendor/sendock-backend-0.2.0.tgz express@5.3.0 pg@8.23.1
+npm install --save-exact ./vendor/sendock-backend-0.4.0.tgz express@5.3.0 pg@8.23.1
 # or
-bun add --exact ./vendor/sendock-backend-0.2.0.tgz express@5.3.0 pg@8.23.1
+bun add --exact ./vendor/sendock-backend-0.4.0.tgz express@5.3.0 pg@8.23.1
 ```
 
 Keep the immutable archive at that relative path with your manifest and lockfile. Record the source revision and verify the archive checksum in CI. Use `npm ci` or `bun install --frozen-lockfile` with the same toolchain. Registry access or a populated cache is required for third-party dependencies. Repack after changes; use a new version and refresh the lock for each release rather than overwriting a pinned archive. Do not install individual private workspaces or the packaging directory.

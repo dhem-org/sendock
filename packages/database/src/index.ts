@@ -1,3 +1,5 @@
+import { contactsStore } from "./contacts.js";
+import { publicBase, admitMarketing } from "./marketing.js";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import type { Email, RecipientStatus } from "@sendock/contracts";
@@ -71,14 +73,23 @@ function overall(first: RecipientStatus, states: RecipientStatus[]): Email["stat
 // Optional synchronous host ceiling. Keep it pure: called under transaction
 // locks at admission and immediately before handoff, never for replays.
 export type SendingRule = (
-  recipient: Readonly<{ organizationId: string; from: string; to: string }>,
+  recipient: Readonly<{
+    organizationId: string;
+    from: string;
+    to: string;
+    classification: "transactional" | "marketing";
+  }>,
 ) => boolean;
 export function postgresDatabase(
   pool: Pool,
-  { sendingRule }: { sendingRule?: SendingRule } = {},
+  {
+    sendingRule,
+    marketingUrl,
+  }: { sendingRule?: SendingRule; marketingUrl?: string | undefined } = {},
   hooks: HostHooks = {},
 ): Database {
   const db = drizzle(pool);
+  const url = publicBase(marketingUrl);
   return {
     domains: domainStore(db, hooks.domain),
     history: historyStore(db),
@@ -86,7 +97,8 @@ export function postgresDatabase(
     usage: usageStore(db),
     webhooks: webhookStore(db),
     findKey: lookupKey(db),
-    ...dispatchStore(db, sendingRule, hooks.claim),
+    contacts: contactsStore(db, hooks, url),
+    ...dispatchStore(db, sendingRule, hooks, url),
     async accept(organizationId, message, request, domainId, policy) {
       return db.transaction(async (tx) => {
         const id = randomUUID();
@@ -137,7 +149,23 @@ export function postgresDatabase(
             "forbidden",
             "Check exact sender domain, key scope, verification, state and provider requirements.",
           );
-        const { to, ...content } = message;
+        const {
+          to,
+          classification = "transactional",
+          topicId,
+          from,
+          subject,
+          text,
+          html,
+        } = message;
+        if (
+          (classification !== "transactional" && classification !== "marketing") ||
+          (classification !== "marketing" && topicId !== undefined) ||
+          new Set(to.map((v) => v.toLowerCase())).size !== to.length ||
+          !to.length ||
+          to.length > 50
+        )
+          throw new SendockError("invalid_request");
         const state = await sendingState(tx, organizationId, "no key update");
         if (state.suspended)
           throw new SendockError("sending_suspended", "Contact your sending administrator.");
@@ -149,19 +177,39 @@ export function postgresDatabase(
         if (
           sendingRule &&
           to.some(
-            (address) => sendingRule({ organizationId, from: message.from, to: address }) !== true,
+            (address) =>
+              sendingRule({ organizationId, from: message.from, to: address, classification }) !==
+              true,
           )
         )
           throw new SendockError("forbidden", "Recipient denied by host sending policy.");
         const denied = await blocks(tx, organizationId, to);
         const eligibleCount = to.length - denied.size;
         await checkQuota(tx, organizationId, state.policy, eligibleCount);
-        await hooks.intake?.(hostQuery(tx), organizationId, eligibleCount);
+        const marketing =
+          classification === "marketing"
+            ? await admitMarketing(
+                tx,
+                organizationId,
+                message,
+                state.policy,
+                eligibleCount,
+                hooks,
+                url,
+              )
+            : undefined;
+        await hooks.intake?.(hostQuery(tx), organizationId, eligibleCount, classification);
         await tx.insert(emails).values({
           sendingGeneration: state.sendingGeneration,
           id,
           organizationId,
-          ...content,
+          classification,
+          topicId,
+          from,
+          subject,
+          text,
+          html,
+          marketingGeneration: marketing?.generation,
           domainId: sender.id,
           domainGeneration: sender.generation,
         });
@@ -172,6 +220,8 @@ export function postgresDatabase(
               const reason = denied.get(address.toLowerCase());
               return {
                 emailId: id,
+                contactId: marketing?.targets[position]?.id,
+                consentGeneration: marketing?.targets[position]?.generation,
                 position,
                 address,
                 status: reason ? ("suppressed" as const) : ("accepted" as const),
@@ -187,7 +237,7 @@ export function postgresDatabase(
         await tx.insert(events).values(rows.map((row) => ({ ...row, attempt: 0 })));
         const jobs = rows
           .filter((row) => row.status === "accepted")
-          .map(({ recipientId }) => ({ recipientId }));
+          .map(({ recipientId }) => ({ recipientId, classification }));
         if (jobs.length) await tx.insert(outbox).values(jobs);
         return { id, replayed: false };
       });
@@ -197,6 +247,8 @@ export function postgresDatabase(
         .select({
           from: emails.from,
           subject: emails.subject,
+          classification: emails.classification,
+          topicId: emails.topicId,
           createdAt: emails.createdAt,
           recipient: {
             id: recipients.id,
@@ -218,6 +270,8 @@ export function postgresDatabase(
         id,
         from: first.from,
         subject: first.subject,
+        classification: first.classification,
+        topicId: first.topicId,
         createdAt: first.createdAt.toISOString(),
         status: overall(
           first.recipient.status,

@@ -85,11 +85,15 @@ admin -X DELETE "$BASE/api-keys/$key_id"
 
 ## Permissions
 
-Every key belongs to one organization. Specify an explicit, nonempty `permissions` array; nothing is implied. The bootstrap administrator has all nine permissions. It cannot change sending policy through HTTP.
+Every key belongs to one organization. Specify an explicit, nonempty `permissions` array; nothing is implied. The bootstrap administrator has all thirteen permissions. It cannot change sending policy through HTTP.
 
 | Permission            | Allows                                                                                                      |
 | --------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `emails:send`         | Accept email. Optional `domainId` limits a **sending-only** key to one registration.                        |
+| `contacts:read`       | Search and export contacts, audiences, segments, topics and consent history.                                |
+| `contacts:write`      | Edit profiles and membership, record explicit consent, manage lists and topics.                             |
+| `marketing:manage`    | Configure the organization's sender and sending limits.                                                     |
+| `marketing:send`      | Submit [permission-based marketing](marketing.md). Can be domain restricted.                                |
+| `emails:send`         | Accept transactional email. Optional `domainId` limits a **sending-only** key to one registration.          |
 | `emails:read`         | Read email status across the organization.                                                                  |
 | `domains:manage`      | Register, inspect, verify, enable, disable and delete domains.                                              |
 | `domains:suspend`     | With domain management, impose or lift suspensions and remove suspended domains.                            |

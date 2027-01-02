@@ -42,12 +42,25 @@ import {
   type DeliveryReason,
 } from "@sendock/contracts";
 
-export type Message = { from: string; to: string[]; subject: string; text?: string; html?: string };
+import { contactService, type ContactStore } from "./contacts.js";
+export type { ContactStore } from "./contacts.js";
+export type Classification = "transactional" | "marketing";
+export type Message = {
+  classification?: Classification;
+  topicId?: string;
+  from: string;
+  to: string[];
+  subject: string;
+  text?: string;
+  html?: string;
+};
 export type Delivery = Omit<Message, "to"> & {
   to: string;
   recipientId: string;
   attempt: number;
   correlationId?: string;
+  unsubscribeUrl?: string;
+  preferencesUrl?: string;
 };
 export type Outcome = Extract<
   RecipientStatus,
@@ -64,6 +77,7 @@ export interface Queue {
   consume(process: (id: string) => Promise<void>, concurrency: number): { close(): Promise<void> };
 }
 export interface Database {
+  contacts?: ContactStore;
   usage?: UsageStore;
   webhooks?: WebhookStore;
   domains: DomainStore;
@@ -78,8 +92,8 @@ export interface Database {
     policy?: string,
   ): Promise<{ id: string; replayed: boolean }>;
   get(organizationId: string, id: string): Promise<Email | null>;
-  reserveBatch(): Promise<string[]>;
-  claim(recipientId: string, policy?: string): Promise<Delivery | null>;
+  reserveBatch(channel?: Classification): Promise<string[]>;
+  claim(recipientId: string, policy?: string, channel?: Classification): Promise<Delivery | null>;
   finish(delivery: Delivery, outcome: Submission, retrySeconds: number): Promise<void>;
 }
 export interface Logger {
@@ -104,6 +118,7 @@ type Options = DnsOptions & {
   authorize?: Authorize;
   requestLimiter?: RequestLimiter;
   webhooks?: WebhookOptions;
+  marketing?: { queue: Queue; provider: Provider };
   logger?: Logger;
   metrics?: Metrics;
 } & ({ queue: Queue; provider: Provider } | { queue?: never; provider?: never });
@@ -112,6 +127,14 @@ export function createSendock(options: Options) {
   const { database, auth, logger, metrics, queue, provider } = options;
   if (queue && queue === options.webhooks?.queue)
     throw new Error("Use an independent webhook queue");
+  const marketing = options.marketing;
+  if (
+    marketing &&
+    (marketing.queue === queue ||
+      marketing.queue === options.webhooks?.queue ||
+      marketing.provider.policy !== provider?.policy)
+  )
+    throw new Error("Marketing needs an independent queue and matching domain policy");
   const authorize = access(
     auth ?? ((token) => database.findKey(digest(token))),
     options.authorize,
@@ -135,7 +158,45 @@ export function createSendock(options: Options) {
       /* Optional observer. */
     }
   }
+  function dispatcher(channel: Classification, queue?: Queue, provider?: Provider) {
+    return queue && provider
+      ? {
+          queue,
+          async relay() {
+            const ids = await database.reserveBatch(channel);
+            if (ids.length) await queue.publish(ids);
+          },
+          async process(id: string) {
+            const delivery = await database.claim(id, provider.policy, channel);
+            if (!delivery) return;
+            // A thrown error can mean the provider accepted DATA but the reply was lost.
+            let outcome: Submission;
+            try {
+              const result = await provider.send(delivery);
+              outcome = typeof result === "string" ? { status: result } : result;
+            } catch {
+              outcome = { status: "unknown" };
+            }
+            if (outcome.status === "deferred" && delivery.attempt >= 4)
+              outcome = { status: "failed", reason: "retry_exhausted" };
+            if (!outcome.reason) {
+              const defaults = {
+                deferred: "temporary_failure",
+                failed: "permanent_failure",
+                unknown: "ambiguous",
+                rejected: "provider_rejected",
+              } as const;
+              if (outcome.status !== "submitted")
+                outcome = { ...outcome, reason: defaults[outcome.status] };
+            }
+            await database.finish(delivery, outcome, 5 * 2 ** (delivery.attempt - 1));
+            count(outcome.status, "dispatch");
+          },
+        }
+      : undefined;
+  }
   return {
+    marketing: contactService(database.contacts, authorize),
     report,
     ...usageService(database.usage, authorize),
     ...webhookService(database.webhooks, authorize, options.webhooks, metrics),
@@ -154,8 +215,11 @@ export function createSendock(options: Options) {
       list: history.emails,
       events: history.events,
       async send(input: SendEmail, { token, key }: { token: string; key?: string | undefined }) {
-        const { organizationId: org, domainId } = await authorize({ token }, "emails:send");
         const parsed = sendEmail.safeParse(input);
+        const { organizationId: org, domainId } = await authorize(
+          { token },
+          parsed.data?.classification === "marketing" ? "marketing:send" : "emails:send",
+        );
         if (!parsed.success || (key !== undefined && !idempotencyKey.safeParse(key).success))
           throw new SendockError(
             "invalid_request",
@@ -163,6 +227,10 @@ export function createSendock(options: Options) {
           );
         const { from, to, subject, html } = parsed.data;
         const message: Message = { from, to: Array.isArray(to) ? to : [to], subject };
+        if (parsed.data.classification === "marketing") {
+          message.classification = "marketing";
+          if (parsed.data.topicId) message.topicId = parsed.data.topicId;
+        }
         if ("text" in parsed.data) message.text = parsed.data.text;
         if (html !== undefined) message.html = html;
         const accepted = await database.accept(
@@ -183,42 +251,8 @@ export function createSendock(options: Options) {
         return result;
       },
     },
-    dispatch:
-      queue && provider
-        ? {
-            queue,
-            async relay() {
-              const ids = await database.reserveBatch();
-              if (ids.length) await queue.publish(ids);
-            },
-            async process(id: string) {
-              const delivery = await database.claim(id, provider.policy);
-              if (!delivery) return;
-              // A thrown error can mean the provider accepted DATA but the reply was lost.
-              let outcome: Submission;
-              try {
-                const result = await provider.send(delivery);
-                outcome = typeof result === "string" ? { status: result } : result;
-              } catch {
-                outcome = { status: "unknown" };
-              }
-              if (outcome.status === "deferred" && delivery.attempt >= 4)
-                outcome = { status: "failed", reason: "retry_exhausted" };
-              if (!outcome.reason) {
-                const defaults = {
-                  deferred: "temporary_failure",
-                  failed: "permanent_failure",
-                  unknown: "ambiguous",
-                  rejected: "provider_rejected",
-                } as const;
-                if (outcome.status !== "submitted")
-                  outcome = { ...outcome, reason: defaults[outcome.status] };
-              }
-              await database.finish(delivery, outcome, 5 * 2 ** (delivery.attempt - 1));
-              count(outcome.status, "dispatch");
-            },
-          }
-        : undefined,
+    dispatch: dispatcher("transactional", queue, provider),
+    marketingDispatch: dispatcher("marketing", marketing?.queue, marketing?.provider),
   };
 }
 export type Sendock = ReturnType<typeof createSendock>;

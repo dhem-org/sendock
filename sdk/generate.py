@@ -29,9 +29,9 @@ def title(name):
 
 
 def model(schema, name, is_py):
-    if "anyOf" in schema:
+    if variants := schema.get("anyOf") or schema.get("oneOf"):
         return " | ".join(
-            model(s, name + str(i + 1), is_py) for i, s in enumerate(schema["anyOf"])
+            model(s, name + str(i + 1), is_py) for i, s in enumerate(variants)
         )
     if "const" in schema or "enum" in schema:
         values = schema.get("enum", [schema.get("const")])
@@ -44,6 +44,9 @@ def model(schema, name, is_py):
         item = model(schema["items"], name + "Item", is_py)
         return f"list[{item}]" if is_py else f"Array<{item}>"
     if kind == "object":
+        if isinstance(schema.get("additionalProperties"), dict):
+            value = model(schema["additionalProperties"], name + "Value", is_py)
+            return f"dict[str, {value}]" if is_py else f"Record<string, {value}>"
         fields = []
         for key, sub in schema["properties"].items():
             field = model(sub, name + title(key), is_py)

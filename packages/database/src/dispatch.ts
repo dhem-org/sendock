@@ -1,3 +1,4 @@
+import { marketingLinks } from "./marketing.js";
 import type { SendingRule } from "./index.js";
 import { type HostHooks, hostQuery } from "./host.js";
 import { randomUUID } from "node:crypto";
@@ -12,14 +13,15 @@ import { eligible } from "./domains.js";
 export function dispatchStore(
   db: NodePgDatabase,
   sendingRule?: SendingRule,
-  claim?: HostHooks["claim"],
+  hooks: HostHooks = {},
+  url?: string,
 ): Pick<Database, "reserveBatch" | "claim" | "finish"> {
   return {
-    async reserveBatch() {
+    async reserveBatch(channel = "transactional") {
       // Lease, don't acknowledge. A failed publish or lost Redis job is recoverable.
       const result = await db.execute<{ recipient_id: string }>(sql`
         WITH due AS (
-          SELECT recipient_id FROM sendock.outbox WHERE relay_at <= now()
+          SELECT recipient_id FROM sendock.outbox WHERE classification=${channel} AND relay_at <= now()
           ORDER BY relay_at LIMIT 100 FOR UPDATE SKIP LOCKED
         )
         UPDATE sendock.outbox AS o SET relay_at = now() + interval '10 seconds'
@@ -27,7 +29,7 @@ export function dispatchStore(
       `);
       return result.rows.map((r) => r.recipient_id);
     },
-    async claim(recipientId, policy) {
+    async claim(recipientId, policy, channel = "transactional") {
       return db.transaction(async (tx) => {
         const match = eq(outbox.recipientId, recipientId);
         const [job] = await tx
@@ -35,7 +37,7 @@ export function dispatchStore(
           .from(outbox)
           .where(and(match, lte(outbox.runAt, sql`now()`)))
           .for("update");
-        if (!job) return null;
+        if (!job || job.classification !== channel) return null;
         const [row] = await tx
           .select({ recipient: recipients, email: emails })
           .from(recipients)
@@ -43,6 +45,7 @@ export function dispatchStore(
           .where(eq(recipients.id, recipientId));
         if (!row) throw new Error("Missing recipient");
         const { recipient, email } = row;
+        if (email.classification !== channel) return null;
         if (email.contentExpired) throw new Error("Missing dispatch content");
         // Preserve ambiguity even when the sender has since been disabled.
         const expired = recipient.status === "submitting";
@@ -74,17 +77,26 @@ export function dispatchStore(
           allowed(state.policy, recipient.address) &&
           (!sendingRule ||
             sendingRule({
+              classification: channel,
               organizationId: email.organizationId,
               from: email.from,
               to: recipient.address,
             }) === true) &&
-          (!claim || (await claim(hostQuery(tx), email.organizationId)) === true);
+          (!hooks.claim ||
+            (await hooks.claim(hostQuery(tx), email.organizationId, channel)) === true) &&
+          (channel !== "marketing" ||
+            !hooks.marketing ||
+            (await hooks.marketing(hostQuery(tx), email.organizationId))?.enabled === true);
         const block = eligiblePolicy
           ? (await blocks(tx, email.organizationId, [recipient.address])).get(
               recipient.address.toLowerCase(),
             )
           : undefined;
-        if (!eligiblePolicy || block) {
+        const links =
+          eligiblePolicy && !block && channel === "marketing"
+            ? await marketingLinks(tx, email, recipient, state.policy, url)
+            : undefined;
+        if (!eligiblePolicy || block || (channel === "marketing" && !links)) {
           const status = expired ? "unknown" : block ? "suppressed" : "failed";
           const reason = expired
             ? "handoff_expired"
@@ -119,10 +131,27 @@ export function dispatchStore(
           correlationId,
           attempt,
           to: recipient.address,
+          classification: channel,
+          ...(email.topicId ? { topicId: email.topicId } : {}),
           from: email.from,
           subject: email.subject,
-          ...(email.text !== null ? { text: email.text } : {}),
-          ...(email.html !== null ? { html: email.html } : {}),
+          ...links,
+          ...(email.text !== null
+            ? {
+                text:
+                  email.text +
+                  (links ? `\n\nUnsubscribe or manage preferences: ${links.preferencesUrl}` : ""),
+              }
+            : {}),
+          ...(email.html !== null
+            ? {
+                html:
+                  email.html +
+                  (links
+                    ? `<p><a href="${links.preferencesUrl}">Unsubscribe or manage preferences</a></p>`
+                    : ""),
+              }
+            : {}),
         };
       });
     },

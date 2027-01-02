@@ -336,6 +336,17 @@ test("invitation-only onboarding, Mailpit submission, team, session security and
   await expect(button(page, "Inspect sendock.test")).toBeVisible();
   await inspect(page, "domains");
   const navigation = page.getByRole("navigation", { name: "Workspace" });
+  await navigation.getByRole("link", { name: "Contacts" }).click();
+  await button(page, "Add contact").click();
+  const profile = page.getByRole("dialog");
+  await profile.getByLabel("Email").fill("profile@example.test");
+  await button(page, "Save contact").click();
+  await expect(button(page, "profile@example.test")).toBeVisible();
+  await page.reload();
+  await button(page, "profile@example.test").click();
+  await expect(profile.getByText("Pending", { exact: true }).first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await inspect(page, "contacts");
   const response = Promise.withResolvers<void>();
   await page.route(
     "**/organizations/*/webhooks",

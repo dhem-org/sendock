@@ -113,6 +113,10 @@
                     "type": "string",
                     "enum": [
                       "emails:send",
+                      "marketing:send",
+                      "contacts:read",
+                      "contacts:write",
+                      "marketing:manage",
                       "emails:read",
                       "domains:manage",
                       "domains:suspend",
@@ -375,6 +379,25 @@
             "items": {
               "type": "object",
               "properties": {
+                "classification": {
+                  "type": "string",
+                  "enum": [
+                    "transactional",
+                    "marketing"
+                  ]
+                },
+                "topicId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "id": {
                   "type": "string",
                   "format": "uuid",
@@ -496,6 +519,15 @@
         "required": [
           "id"
         ]
+      },
+      "MarketingQuery": {
+        "$ref": "./openapi.json#/components/schemas/MarketingQuery"
+      },
+      "MarketingChange": {
+        "$ref": "./openapi.json#/components/schemas/MarketingChange"
+      },
+      "MarketingResult": {
+        "$ref": "./openapi.json#/components/schemas/MarketingResult"
       },
       "Domain": {
         "$ref": "./openapi.json#/components/schemas/Domain"
@@ -705,6 +737,124 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/OrganizationId"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/organizations/{orgId}/marketing/query": {
+      "post": {
+        "operationId": "marketingQuery",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Sendock-Dashboard",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Configured UI origin"
+            }
+          },
+          {
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarketingQuery"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketingResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/organizations/{orgId}/marketing/change": {
+      "post": {
+        "operationId": "marketingChange",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Sendock-Dashboard",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Configured UI origin"
+            }
+          },
+          {
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarketingChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketingResult"
                 }
               }
             }

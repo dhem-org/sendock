@@ -10,6 +10,10 @@ if (!output || extra.length || (existing !== undefined && !z.uuid().safeParse(ex
 
 const permissions: Permission[] = [
   "emails:send",
+  "marketing:send",
+  "contacts:read",
+  "contacts:write",
+  "marketing:manage",
   "emails:read",
   "domains:manage",
   "domains:suspend",

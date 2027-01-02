@@ -6,6 +6,12 @@ const rate = z.strictObject({
   requestsPerMinute: z.int().min(1).max(1_000_000),
   burst: z.int().min(1).max(100_000),
 });
+const reputationRule = z.strictObject({
+  days: z.int().min(1).max(90).default(30),
+  minimum: z.int().min(100).default(1000),
+  hardBounceRate: ratio.gt(0).optional(),
+  complaintRate: ratio.gt(0).optional(),
+});
 export const sendingPolicy = z.strictObject({
   webhookLimit: count.optional(),
   daily: count.optional(),
@@ -14,12 +20,13 @@ export const sendingPolicy = z.strictObject({
   allow: z.array(z.email().toLowerCase()).max(1000).default([]),
   requests: rate.optional(),
   perKey: rate.optional(),
-  reputation: z
+  reputation: reputationRule.optional(),
+  marketing: z
     .strictObject({
-      days: z.int().min(1).max(90).default(30),
-      minimum: z.int().min(100).default(1000),
-      hardBounceRate: ratio.gt(0).optional(),
-      complaintRate: ratio.gt(0).optional(),
+      enabled: z.boolean(),
+      monthly: count.optional(),
+      reservation: count.optional(),
+      reputation: reputationRule.optional(),
     })
     .optional(),
 });

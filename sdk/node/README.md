@@ -31,6 +31,21 @@ try {
 
 A returned ID means acceptance, not delivery. Methods use the public OpenAPI operation IDs, e.g. `getDomain`, `listSuppressions` and `usageSummary`. Import types such as `SendEmail` and `WebhookPayload` directly from `sendock`. The last options argument accepts a per-attempt timeout in milliseconds and an AbortSignal covering requests and backoff. Cancellation propagates as an abort rather than an API error.
 
+## Contacts and marketing
+
+Use contacts:write for changes (marketing:manage instead for settings) and contacts:read for queries. This example writes a synthetic contact. Upserting does not subscribe or resubscribe anyone.
+
+```ts
+await client.marketingChange({
+  action: "upsert",
+  contacts: [{ email: "reader@example.test", tags: ["beta"], properties: { visits: 3 } }],
+});
+const page = await client.marketingQuery({ action: "list", limit: 20 });
+if (page.cursor) await client.marketingQuery({ action: "list", limit: 20, cursor: page.cursor });
+```
+
+Use `detail` for history and `overview` for topics, audiences, segments and settings. Only record consent with explicit evidence. Keep contact data and confirmation URLs private. For a permitted marketing send use marketing:send and set `classification` to `marketing` in the message, optionally with `topicId`. The default is transactional, not a fallback for blocked marketing mail.
+
 ## Retries and errors
 
 Only GET requests and sends with an explicit idempotency key retry. Keep the same key and content for one logical submission, even after a timeout. A key is scoped to your organization. A changed payload returns 409. Never repeat an unkeyed send automatically: the original may already have been accepted.

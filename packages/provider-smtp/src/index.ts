@@ -31,7 +31,7 @@ export function smtpProvider(options: {
     socketTimeout: 30000,
   });
   return {
-    async send({ recipientId, from, to, subject, text, html }) {
+    async send({ recipientId, from, to, subject, text, html, unsubscribeUrl }) {
       try {
         const result = await transport.sendMail({
           from,
@@ -39,6 +39,12 @@ export function smtpProvider(options: {
           subject,
           text,
           html,
+          ...(unsubscribeUrl && {
+            headers: {
+              "List-Unsubscribe": `<${unsubscribeUrl}>`,
+              "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+            },
+          }),
           messageId: `<${recipientId}@${from.slice(from.lastIndexOf("@") + 1)}>`,
         });
         return result.accepted.length === 1 ? "submitted" : "unknown";
