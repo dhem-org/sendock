@@ -1,3 +1,4 @@
+import { preferences } from "./preferences.js";
 import type { ErrorCode, ListInput } from "@sendock/contracts";
 import { type Sendock, SendockError } from "@sendock/core";
 import { Router, json, type Request, type ErrorRequestHandler } from "express";
@@ -23,6 +24,7 @@ function context(req: Request) {
 }
 
 export function expressAdapter({
+  marketing,
   emails,
   domains,
   apiKeys,
@@ -36,6 +38,13 @@ export function expressAdapter({
   router.use((_req, res, next) => {
     res.set("Cache-Control", "no-store");
     next();
+  });
+  router.use("/marketing/public", preferences(marketing));
+  router.post("/marketing/query", body, async (req, res) => {
+    res.json(await marketing.query(req.body, context(req)));
+  });
+  router.post("/marketing/change", body, async (req, res) => {
+    res.json(await marketing.change(req.body, context(req)));
   });
   router.post("/webhooks", body, async (req, res) => {
     res.status(201).json(await webhooks.create(req.body, context(req)));

@@ -1,7 +1,7 @@
-import { type Logger, createSendock, digest } from "@sendock/core";
+import { createSendock, digest, type Logger } from "@sendock/core";
 import { postgresDatabase } from "@sendock/database";
 import { smtpProvider } from "@sendock/provider-smtp";
-import { bullQueue, webhookQueue } from "@sendock/queue";
+import { bullQueue, marketingQueue, webhookQueue } from "@sendock/queue";
 import { Pool } from "pg";
 import { z } from "zod";
 import { observations, readiness } from "./operations.js";
@@ -18,10 +18,17 @@ const smtp = z.object({
   SMTP_USER: z.string().optional(),
   SMTP_PASSWORD: z.string().optional(),
 });
-function config<T>(schema: z.ZodType<T>) {
-  const parsed = schema.safeParse(process.env);
+function config<T>(schema: z.ZodType<T>, prefix = "") {
+  const env = prefix
+    ? Object.fromEntries(
+        Object.entries(process.env)
+          .filter(([key]) => key.startsWith(prefix))
+          .map(([key, value]) => [key.slice(prefix.length), value]),
+      )
+    : process.env;
+  const parsed = schema.safeParse(env);
   if (!parsed.success) {
-    const fields = parsed.error.issues.map((issue) => issue.path.join("."));
+    const fields = parsed.error.issues.map((issue) => prefix + issue.path.join("."));
     throw new Error(`Invalid configuration: ${fields.join(", ")}`);
   }
   return parsed.data;
@@ -30,6 +37,34 @@ function connect(connectionString: string) {
   const pool = new Pool({ connectionString, connectionTimeoutMillis: 5000 });
   pool.on("error", () => logger.error("database_error"));
   return pool;
+}
+
+function marketingSettings() {
+  const { SENDOCK_MARKETING_URL: marketingUrl } = config(
+    z.object({
+      SENDOCK_MARKETING_URL: z
+        .url()
+        .refine((value) => {
+          const url = URL.parse(value);
+          if (!url) return false;
+          const local =
+            process.env.NODE_ENV !== "production" &&
+            url.protocol === "http:" &&
+            ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+          return (
+            (local || url.protocol === "https:") &&
+            !url.username &&
+            !url.password &&
+            !url.search &&
+            !url.hash &&
+            url.href === value &&
+            value.endsWith("/marketing/public")
+          );
+        })
+        .optional(),
+    }),
+  );
+  return marketingUrl ? { marketingUrl } : {};
 }
 
 async function sesRuntime() {
@@ -48,6 +83,7 @@ async function sesRuntime() {
   const { sesProvider } = await import("@sendock/provider-ses");
   return {
     region,
+    mailFromLabel,
     configurationSet,
     provider: sesProvider({ region, configurationSet, mailFromLabel }),
   };
@@ -76,6 +112,7 @@ function webhookSettings() {
 
 export async function apiRuntime() {
   const { settings } = webhookSettings();
+  const marketing = marketingSettings();
   const env = config(
     database.extend({ PORT: port.default(3000), SENDOCK_HOST: z.ipv4().default("127.0.0.1") }),
   );
@@ -84,7 +121,7 @@ export async function apiRuntime() {
   const stats = observations();
   const http = {
     metrics: stats.metrics,
-    database: postgresDatabase(pool),
+    database: postgresDatabase(pool, marketing),
     logger,
     ...(settings ? { webhooks: settings } : {}),
     ...(ses ? { providerDomains: ses.provider.domains } : {}),
@@ -106,17 +143,27 @@ export async function apiRuntime() {
 
 export async function workerRuntime() {
   const { settings, concurrency } = webhookSettings();
+  const marketing = marketingSettings();
   const env = config(
     database.extend({
       REDIS_URL: z.url({ protocol: /^rediss?$/, hostname: /.+/ }),
       SENDOCK_WORKER_HEALTH_PORT: port.optional(),
+      SENDOCK_MARKETING_CONCURRENCY: z.coerce.number().int().min(1).max(100).default(2),
+      SENDOCK_MARKETING_RATE_PER_SECOND: z.coerce.number().int().min(1).max(10000).default(5),
+      SENDOCK_DISPATCH_RATE_PER_SECOND: z.coerce.number().int().min(1).max(10000).optional(),
       SENDOCK_DISPATCH_CONCURRENCY: z.coerce.number().int().min(1).max(100).default(5),
     }),
   );
   const ses = await sesRuntime();
-  function smtpDelivery() {
-    const { SMTP_HOST: host, SMTP_PORT: port, SMTP_USER: user, SMTP_PASSWORD: pass } = config(smtp);
-    if (!!user !== !!pass) throw new Error("Configure both SMTP_USER and SMTP_PASSWORD");
+  function smtpDelivery(prefix = "") {
+    const {
+      SMTP_HOST: host,
+      SMTP_PORT: port,
+      SMTP_USER: user,
+      SMTP_PASSWORD: pass,
+    } = config(smtp, prefix);
+    if (!!user !== !!pass)
+      throw new Error(`Configure both ${prefix}SMTP_USER and ${prefix}SMTP_PASSWORD`);
     return smtpProvider({
       host,
       port,
@@ -134,21 +181,35 @@ export async function workerRuntime() {
     throw new Error("Worker database not ready");
   }
   const stats = observations();
-  const queue = bullQueue(env.REDIS_URL, logger);
+  const queue = bullQueue(
+    env.REDIS_URL,
+    logger,
+    env.SENDOCK_DISPATCH_RATE_PER_SECOND
+      ? { ratePerSecond: env.SENDOCK_DISPATCH_RATE_PER_SECOND }
+      : undefined,
+  );
+  const marketingJobs = marketing.marketingUrl
+    ? marketingQueue(env.REDIS_URL, logger, {
+        ratePerSecond: env.SENDOCK_MARKETING_RATE_PER_SECOND,
+      })
+    : null;
   const hooks = settings ? webhookQueue(env.REDIS_URL, logger) : null;
   type Resource = { close(): Promise<void> } | null | undefined;
   let feedback: Resource;
+  let marketingFeedback: Resource;
+  let marketingSes: typeof ses = null;
   async function drain(...resources: Resource[]) {
     const results = await Promise.allSettled(resources.map(async (resource) => resource?.close()));
     if (results.some((r) => r.status === "rejected")) throw new Error("Worker shutdown failed");
   }
   async function close(...workers: Resource[]) {
     try {
-      await drain(feedback, ...workers);
+      await drain(feedback, marketingFeedback, ...workers);
     } finally {
       ses?.provider.close();
+      marketingSes?.provider.close();
       try {
-        await drain(queue, hooks);
+        await drain(queue, hooks, marketingJobs);
       } finally {
         stats.close();
         await pool.end();
@@ -156,8 +217,37 @@ export async function workerRuntime() {
     }
   }
   try {
+    if (marketingJobs && ses) {
+      const { MARKETING_SES_CONFIGURATION_SET: configurationSet } = config(
+        z.object({ MARKETING_SES_CONFIGURATION_SET: z.string() }),
+      );
+      if (configurationSet === ses.configurationSet)
+        throw new Error("Use a separate marketing configuration set");
+      const { sesProvider } = await import("@sendock/provider-ses");
+      marketingSes = {
+        ...ses,
+        configurationSet,
+        provider: sesProvider({
+          region: ses.region,
+          configurationSet,
+          mailFromLabel: ses.mailFromLabel,
+        }),
+      };
+    }
     const sendock = createSendock({
-      database: postgresDatabase(pool),
+      ...(marketingJobs
+        ? {
+            marketing: {
+              queue: marketingJobs,
+              // Identity readiness is shared; only the delivery configuration set differs.
+              provider:
+                marketingSes && ses
+                  ? { policy: ses.provider.policy, send: marketingSes.provider.send }
+                  : smtpDelivery("MARKETING_"),
+            },
+          }
+        : {}),
+      database: postgresDatabase(pool, marketing),
       queue,
       provider,
       metrics: stats.metrics,
@@ -169,6 +259,23 @@ export async function workerRuntime() {
         z.object({ SES_TOPIC_ARN: z.string(), SES_QUEUE_URL: z.string() }),
       );
       const { startFeedback } = await import("@sendock/provider-ses/feedback");
+      if (marketingSes) {
+        const env = config(
+          z.object({ MARKETING_SES_TOPIC_ARN: z.string(), MARKETING_SES_QUEUE_URL: z.string() }),
+        );
+        if (env.MARKETING_SES_TOPIC_ARN === topicArn || env.MARKETING_SES_QUEUE_URL === queueUrl)
+          throw new Error("Use dedicated marketing feedback resources");
+        marketingFeedback = startFeedback(
+          {
+            region: ses.region,
+            configurationSet: marketingSes.configurationSet,
+            topicArn: env.MARKETING_SES_TOPIC_ARN,
+            queueUrl: env.MARKETING_SES_QUEUE_URL,
+          },
+          sendock.ingest,
+          sendock.report,
+        );
+      }
       feedback = startFeedback(
         { region: ses.region, configurationSet: ses.configurationSet, topicArn, queueUrl },
         sendock.ingest,
@@ -179,9 +286,14 @@ export async function workerRuntime() {
       sendock,
       close,
       concurrency,
+      marketingConcurrency: env.SENDOCK_MARKETING_CONCURRENCY,
       dispatchConcurrency: env.SENDOCK_DISPATCH_CONCURRENCY,
       healthPort: env.SENDOCK_WORKER_HEALTH_PORT,
-      ready: readiness(pool, hooks ? [queue, hooks] : [queue]),
+      ready: readiness(pool, [
+        queue,
+        ...(hooks ? [hooks] : []),
+        ...(marketingJobs ? [marketingJobs] : []),
+      ]),
     };
   } catch (error) {
     await close();

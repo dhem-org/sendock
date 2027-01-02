@@ -10,7 +10,7 @@ sendock --help
 sendock config --json
 ```
 
-If the executable isn't found, check npm’s global bin directory on PATH or install without `--global` and use `./node_modules/.bin/sendock`. Help, config and webhook verification work offline. Sending and status require a reachable API and an authorized key. Reinstall a fresh archive to update or run `npm uninstall --global @sendock/cli` to remove a global install.
+If the executable isn't found, check npm’s global bin directory on PATH or install without `--global` and use `./node_modules/.bin/sendock`. Help, config and webhook verification work offline. Sending, status and marketing commands require a reachable API and an authorized key. Reinstall a fresh archive to update or run `npm uninstall --global @sendock/cli` to remove a global install.
 
 **After official publication only:** use `npx @sendock/cli --help` or `bunx -p @sendock/cli sendock --help`. These may fetch packages.
 
@@ -35,6 +35,20 @@ Use the [Compose quickstart](../README.md) with no remote overrides. Doctor chec
 - `send` calls the configured API **for real** (emails:send). Defaults: hello@sendock.test to reader@example.test. Override with `--from`, `--to`, `--subject`, `--text` using synthetic data only; arguments can be visible in shell history and process listings. Reuse an idempotency key only for the same logical send. Without one the SDK won't retry sends.
 - `status ID` (emails:read) shows recipient IDs, attempts and reasons, not addresses. Acceptance is not delivery. Mailpit usually ends at submitted. For unknown outcomes, [investigate before resending](delivery.md).
 - `--json` prints one JSON result on stdout. Failures exit nonzero with `{"error":{"code":"…"}}` on stderr; HTTP errors can include status and retryAfter seconds. A negative doctor report stays on stdout with exit 1. Status reports are snapshots; inspect the status field, not just the exit code.
+
+## Contacts and marketing
+
+Pipe one JSON object (up to 256 KiB) into `marketing query` (contacts:read) or `marketing change` (contacts:write, except `settings` which requires marketing:manage). Changes **write to the configured organization**. Use synthetic data locally. For real data use protected stdin, not shell arguments or history. Default output is a summary; `--json` returns the full response, which may contain contact data, consent evidence or private confirmation links. Never log it.
+
+```sh
+printf '%s\n' '{"action":"upsert","contacts":[{"email":"reader@example.test","tags":["beta"],"properties":{"visits":3,"trial":true}}]}' | sendock marketing change
+printf '%s\n' '{"action":"list","limit":20,"filter":{"join":"and","groups":[{"join":"or","conditions":[{"field":"tag","value":"beta"}]}]}}' | sendock marketing query --json
+printf '%s\n' '{"action":"overview"}' | sendock marketing query --json
+```
+
+Repeat `list` with the returned `cursor` and unchanged filters and sort until the cursor is null. Use `detail` with the contact `id` for history and preferences. `overview` includes audiences, segments, topics and settings. See `MarketingQuery` and `MarketingChange` in [OpenAPI](openapi.json) for all actions, including audience membership, segment filters, consent and deletion. An import (up to 200 contacts) never grants or restores consent. Only use `consent` with real source and evidence; never infer permission from a tag, audience or segment.
+
+`send` defaults to transactional. For an eligible, explicitly subscribed recipient use `send --classification marketing` (marketing:send), optionally with `--topic-id UUID`. Never retry a blocked marketing send as transactional. This is a single message, not a campaign.
 
 ## Webhooks
 

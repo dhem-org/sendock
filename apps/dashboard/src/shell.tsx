@@ -32,6 +32,7 @@ import {
   Settings2,
   ShieldCheck,
   Ticket,
+  Users,
   WebhookIcon,
   X,
 } from "lucide-react";
@@ -59,6 +60,7 @@ import { type Requester, useSession, useWorkspace, Workspace } from "./workspace
 const entries = [
   ["overview", "Overview", LayoutGrid, null],
   ["emails", "Emails", Mail, "emails:read"],
+  ["contacts", "Contacts", Users, "contacts:read"],
   ["domains", "Domains", Globe2, "domains:manage"],
   ["keys", "API Keys", KeyRound, "keys:manage"],
   ["webhooks", "Webhooks", WebhookIcon, "webhooks:manage"],
@@ -85,6 +87,11 @@ const router = createRouter({
     workspace.addChildren([
       createRoute({ getParentRoute: () => workspace, path: "overview", component: Overview }),
       emails,
+      createRoute({
+        getParentRoute: () => workspace,
+        path: "contacts",
+        component: lazyRouteComponent(() => import("./marketing")),
+      }),
       createRoute({ getParentRoute: () => workspace, path: "usage", component: Usage }),
       createRoute({
         getParentRoute: () => workspace,

@@ -119,6 +119,8 @@ export function historyStore(db: NodePgDatabase): HistoryStore {
           id: emails.id,
           from: emails.from,
           subject: emails.subject,
+          classification: emails.classification,
+          topicId: emails.topicId,
           createdAt: emails.createdAt,
           status: outcome,
           to: sql<string>`(array_agg(${recipients.address} order by ${recipients.position}))[1]`,

@@ -6,6 +6,12 @@ export function createWorker(sendock: Sendock, { concurrency = 5, pollMs = 500 }
   return start(sendock, dispatch, concurrency, pollMs, "dispatch_error");
 }
 
+export function createMarketingWorker(sendock: Sendock, { concurrency = 2, pollMs = 500 } = {}) {
+  if (!sendock.marketingDispatch)
+    throw new Error("Marketing worker requires dedicated queue and provider");
+  return start(sendock, sendock.marketingDispatch, concurrency, pollMs, "dispatch_error");
+}
+
 export function createWebhookWorker(sendock: Sendock, { concurrency = 5, pollMs = 500 } = {}) {
   if (!sendock.webhookDispatch)
     throw new Error("Webhook worker requires dedicated queue and encryption key");

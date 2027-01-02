@@ -602,7 +602,7 @@ function IssueKeyForm({
       // Credentials never pass through Query's cache, mutation state or toast notifications.
       const key = await request<IssuedKey>("/api-keys", {
         name: input.name,
-        permissions: input.domainId ? ["emails:send"] : input.permissions,
+        permissions: input.permissions,
         ...(input.domainId ? { domainId: input.domainId } : {}),
         ...(input.expiration ? { expiresAt: new Date(input.expiration).toISOString() } : {}),
       });
@@ -644,19 +644,23 @@ function IssueKeyForm({
         </select>
         {form.formState.errors.domainId && <FormMessage>Select a verified domain.</FormMessage>}
       </div>
-      {canChooseScope && !restricted ? (
+      {advanced && (canChooseScope || allowed(org, "marketing:send")) ? (
         <fieldset className="stack">
           <legend>Permissions</legend>
           <p className="sending-note">
-            Organization-wide access applies to all domains. Grant only what this application needs.
+            {restricted
+              ? "Selected domain only. Grant only the sending permissions you need."
+              : "Organization-wide access applies to all domains. Grant only what this application needs."}
           </p>
           <div className="permission-grid">
-            {org.permissions.map((permission) => (
-              <label key={permission}>
-                <input type="checkbox" value={permission} {...form.register("permissions")} />
-                {permission}
-              </label>
-            ))}
+            {org.permissions
+              .filter((p) => !restricted || p === "emails:send" || p === "marketing:send")
+              .map((permission) => (
+                <label key={permission}>
+                  <input type="checkbox" value={permission} {...form.register("permissions")} />
+                  {permission}
+                </label>
+              ))}
           </div>
           {form.formState.errors.permissions && (
             <FormMessage>Select at least one permission.</FormMessage>

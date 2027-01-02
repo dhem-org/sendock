@@ -8,6 +8,9 @@ const table = (columns, rows) =>
   [columns, columns.map(() => "---"), ...rows].map((row) => `| ${row.join(" | ")} |`).join("\n");
 
 function describe(s) {
+  if (s.const !== undefined) return code(s.const);
+  if (s.oneOf)
+    return s.oneOf.map((variant) => describe(variant.properties?.field ?? variant)).join(" or ");
   if (s.anyOf) return s.anyOf.map(describe).join(" or ");
   const parts = [
     s.items ? `array of ${describe(s.items)}` : code(s.format ?? [s.type].flat().join(" or ")),
@@ -40,6 +43,10 @@ function fields(schema, prefix = "") {
   });
 }
 function schemaTable(schema) {
+  if (schema.oneOf)
+    return schema.oneOf
+      .map((variant) => `### ${variant.properties.action.const}\n\n${schemaTable(variant)}`)
+      .join("\n\n");
   const variants = schema.anyOf ?? [schema];
   const notes = [];
   if (schema.anyOf) {
@@ -90,6 +97,7 @@ export function reference() {
 
 const related = {
   emails: "delivery",
+  marketing: "marketing",
   suppressions: "delivery/#suppressions",
   domains: "domains",
   "api-keys": "api-keys",

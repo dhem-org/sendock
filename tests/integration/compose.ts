@@ -15,6 +15,7 @@ export function compose(...args: string[]) {
       SENDOCK_DEV_KEY: token,
       SENDOCK_DASHBOARD: "off",
       SENDOCK_WEBHOOK_KEY: "",
+      SENDOCK_MARKETING_URL: "http://127.0.0.1:3000/v1/marketing/public",
       PG_HOST_PORT: "0",
       REDIS_HOST_PORT: "0",
       MAILPIT_HOST_PORT: "0",

@@ -6,6 +6,8 @@ The [dashboard](dashboard.md) sends a single-recipient text test through the sam
 
 ## POST /v1/emails
 
+The default `classification` is `transactional`. For newsletters and promotions use [marketing](marketing.md) instead, with `marketing:send` and explicit opt-in. Never label marketing as transactional.
+
 Use `Authorization: Bearer <key>` with `emails:send` and an uncompressed JSON body (maximum 256 KiB). Supply `from`, `to`, `subject` and at least one of `text` or `html`. Use plain email addresses, not display names. The sender must match an enabled, [verified domain](domains.md) in the authenticated organization and any key restriction. Additional configured provider records must pass. Use the ASCII IDNA form of internationalized names.
 
 - `to` accepts one address or 1–50 distinct addresses, compared case-insensitively. Each gets an independent provider call and message; recipients don't see one another.

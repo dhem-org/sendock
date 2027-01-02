@@ -56,6 +56,10 @@ export type UpdateDomain = z.input<typeof updateDomain>;
 
 export const permission = z.enum([
   "emails:send",
+  "marketing:send",
+  "contacts:read",
+  "contacts:write",
+  "marketing:manage",
   "emails:read",
   "domains:manage",
   "domains:suspend",

@@ -201,6 +201,16 @@ export function usageStore(db: NodePgDatabase): UsageStore {
                   state.sendingGeneration + Number(change === "suspend" && !state.suspended),
               }
             : { policy: change };
+        if (
+          typeof change !== "string" &&
+          change.marketing?.enabled === false &&
+          state.policy.marketing?.enabled !== false
+        ) {
+          // Do not revive pre-stop marketing jobs on a later policy restore.
+          await tx.execute(
+            sql`update sendock.marketing_settings set generation=generation+1 where organization_id=${org}`,
+          );
+        }
         await tx.update(orgs).set(patch).where(eq(orgs.id, org));
         await tx.insert(policyAudit).values({
           organizationId: org,

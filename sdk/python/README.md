@@ -36,6 +36,23 @@ except SendockError as error:
 
 A returned ID means acceptance, not delivery. Both clients use snake_case public operation IDs, e.g. `get_domain`, `list_suppressions` and `usage_summary`. Typed dictionaries preserve JSON field names. HTTPX timeouts are seconds per network phase. Cancel an asyncio task or use `asyncio.wait_for` for a total deadline. Sync calls accept `cancel=threading.Event()`: setting the event stops the next attempt or interrupts backoff with a cancelled error, not an in-flight blocking read.
 
+## Contacts and marketing
+
+Use contacts:write for changes (marketing:manage instead for settings) and contacts:read for queries. This example writes a synthetic contact. Upserting does not subscribe or resubscribe anyone.
+
+```python
+with Sendock(key, base_url=base) as client:
+    client.marketing_change({
+        "action": "upsert",
+        "contacts": [{"email": "reader@example.test", "tags": ["beta"], "properties": {"visits": 3}}],
+    })
+    page = client.marketing_query({"action": "list", "limit": 20})
+    if cursor := page.get("cursor"):
+        client.marketing_query({"action": "list", "limit": 20, "cursor": cursor})
+```
+
+Use `detail` for history and `overview` for topics, audiences, segments and settings. Only record consent with explicit evidence. Keep contact data and confirmation URLs private. For a permitted marketing send use marketing:send and set `classification` to `marketing` in the message, optionally with `topicId`. The default is transactional, not a fallback for blocked marketing mail.
+
 ## Retries and errors
 
 Only GET requests and sends with an explicit idempotency key retry. Keep the same key and content for one logical submission, even after a timeout. A key is scoped to your organization. A changed payload returns 409. Never repeat an unkeyed send automatically: the original may already have been accepted.

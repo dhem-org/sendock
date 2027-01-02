@@ -78,7 +78,15 @@ export function sesProvider(options: z.input<typeof settings> & { client?: SESv2
   return {
     policy,
     domains,
-    async send({ from, to, subject, text, html, correlationId }: Delivery): Promise<Submission> {
+    async send({
+      from,
+      to,
+      subject,
+      text,
+      html,
+      correlationId,
+      unsubscribeUrl,
+    }: Delivery): Promise<Submission> {
       if (!correlationId || !z.uuid().safeParse(correlationId).success || !(await configured()))
         return misconfigured;
       const command = new SendEmailCommand({
@@ -89,6 +97,12 @@ export function sesProvider(options: z.input<typeof settings> & { client?: SESv2
         Content: {
           Simple: {
             Subject: content(subject),
+            ...(unsubscribeUrl && {
+              Headers: [
+                { Name: "List-Unsubscribe", Value: `<${unsubscribeUrl}>` },
+                { Name: "List-Unsubscribe-Post", Value: "List-Unsubscribe=One-Click" },
+              ],
+            }),
             Body: {
               ...(text !== undefined && { Text: content(text) }),
               ...(html !== undefined && { Html: content(html) }),

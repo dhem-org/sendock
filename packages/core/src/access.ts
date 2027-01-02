@@ -63,7 +63,7 @@ export function access(auth: Authenticate, authorize?: Authorize, limit?: Reques
     // Resolve the effective permission set, including for delegation.
     const permissions: Permission[] = [];
     for (const p of grant.permissions) {
-      if (grant.domainId != null && p !== "emails:send") continue;
+      if (grant.domainId != null && p !== "emails:send" && p !== "marketing:send") continue;
       if (!authorize || (await authorize(grant, p))) permissions.push(p);
     }
     if (!permissions.includes(permission)) throw new SendockError("forbidden");

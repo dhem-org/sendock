@@ -1,10 +1,22 @@
-import type { Logger, Queue as DispatchQueue } from "@sendock/core";
+import type { Queue as DispatchQueue, Logger } from "@sendock/core";
 import { Queue, Worker } from "bullmq";
 
 // The host owns the publisher. Each consumer gets dedicated BullMQ connections.
 export type QueueOptions = { prefix?: string };
-export function bullQueue(url: string, logger?: Logger, options?: QueueOptions) {
-  return createQueue(url, "dispatch", "recipientId", logger, options);
+export function bullQueue(
+  url: string,
+  logger?: Logger,
+  options?: QueueOptions & { ratePerSecond?: number },
+) {
+  return createQueue(url, "dispatch", "recipientId", logger, options, options?.ratePerSecond);
+}
+export function marketingQueue(
+  url: string,
+  logger?: Logger,
+  options?: QueueOptions & { ratePerSecond?: number },
+) {
+  const rate = options?.ratePerSecond ?? 5;
+  return createQueue(url, "marketing", "recipientId", logger, options, rate);
 }
 export function webhookQueue(url: string, logger?: Logger, options?: QueueOptions) {
   return createQueue(url, "webhooks", "deliveryId", logger, options);
@@ -15,7 +27,10 @@ function createQueue(
   key: string,
   logger?: Logger,
   { prefix = "bull" }: QueueOptions = {},
+  ratePerSecond?: number,
 ): DispatchQueue & { close(): Promise<void>; ready(): Promise<boolean> } {
+  if (ratePerSecond !== undefined && (!Number.isSafeInteger(ratePerSecond) || ratePerSecond < 1))
+    throw new RangeError("Invalid delivery rate");
   // Use BullMQ's namespace on both sides, never ioredis keyPrefix.
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(prefix)) throw new Error("Invalid queue prefix");
   const name = `sendock-${jobName}`;
@@ -63,6 +78,7 @@ function createQueue(
           prefix,
           connection: { url, maxRetriesPerRequest: null },
           concurrency,
+          ...(ratePerSecond && { limiter: { max: ratePerSecond, duration: 1000 } }),
         },
       );
       worker.on("error", report);

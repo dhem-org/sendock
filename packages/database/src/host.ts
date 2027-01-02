@@ -7,9 +7,27 @@ export type HostQuery = <T extends Record<string, unknown> = Record<string, unkn
   ...values: unknown[]
 ) => Promise<T[]>;
 
+export type MarketingLimits = {
+  enabled: boolean;
+  contactLimit: number | null;
+  monthlyLimit: number | null;
+  reservation: number;
+  sharedLimit: number | null;
+  periodUsed?: number;
+};
 export type HostHooks = {
-  intake?: (query: HostQuery, organizationId: string, recipients: number) => Promise<void>;
-  claim?: (query: HostQuery, organizationId: string) => Promise<boolean>;
+  marketing?: (query: HostQuery, organizationId: string) => Promise<MarketingLimits>;
+  intake?: (
+    query: HostQuery,
+    organizationId: string,
+    recipients: number,
+    classification?: "marketing" | "transactional",
+  ) => Promise<void>;
+  claim?: (
+    query: HostQuery,
+    organizationId: string,
+    classification?: "marketing" | "transactional",
+  ) => Promise<boolean>;
   domain?: (query: HostQuery, organizationId: string) => Promise<void>;
 };
 

@@ -19,6 +19,10 @@ const viewer: Permission[] = ["emails:read", "usage:read"];
 const developer: Permission[] = [...viewer, "emails:send", "domains:manage", "keys:manage"];
 const admin: Permission[] = [
   ...developer,
+  "marketing:send",
+  "contacts:read",
+  "contacts:write",
+  "marketing:manage",
   "domains:provision",
   "webhooks:manage",
   "suppressions:manage",

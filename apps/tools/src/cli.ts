@@ -5,6 +5,9 @@ const help = `sendock [--json] <command>
   config                     Inspect endpoint and key presence
   doctor                     Check local Compose API and Mailpit
   send [--from ADDRESS] [--to ADDRESS] [--subject TEXT] [--text TEXT] [--idempotency-key ID]
+       [--classification transactional|marketing] [--topic-id UUID]
+  marketing query            Read MarketingQuery JSON from stdin (use --json for full records)
+  marketing change           Apply MarketingChange JSON from stdin (real write)
   status EMAIL_ID            Show recipient outcomes
   webhook test ENDPOINT_ID   Queue a real test on a registered endpoint
   webhook status DELIVERY_ID Inspect webhook delivery
@@ -39,16 +42,20 @@ function configuration() {
   return { baseUrl: url.href, apiKey };
 }
 
-async function verify() {
-  if (!process.env.SENDOCK_WEBHOOK_SECRET) throw new Usage("Set SENDOCK_WEBHOOK_SECRET.");
+async function readInput(maxKiB: number) {
   const chunks: Buffer[] = [];
   let length = 0;
   for await (const chunk of process.stdin) {
     length += chunk.length;
-    if (length > 1024 * 1024) throw new Usage("Input exceeds 1 MiB.");
+    if (length > maxKiB * 1024) throw new Usage(`Input exceeds ${maxKiB} KiB.`);
     chunks.push(chunk);
   }
-  const input = JSON.parse(Buffer.concat(chunks).toString());
+  return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks)));
+}
+
+async function verify() {
+  if (!process.env.SENDOCK_WEBHOOK_SECRET) throw new Usage("Set SENDOCK_WEBHOOK_SECRET.");
+  const input = await readInput(1024);
   if (typeof input?.body !== "string" || !input.headers)
     throw new Usage("Expected {body,headers}.");
   const { id, type } = verifyWebhook(input.body, input.headers, process.env.SENDOCK_WEBHOOK_SECRET);
@@ -70,6 +77,8 @@ async function run() {
     options: {
       json: { type: "boolean" },
       help: { type: "boolean", short: "h" },
+      classification: string,
+      "topic-id": string,
       from: string,
       to: string,
       subject: string,
@@ -105,10 +114,23 @@ async function run() {
   const email = command === "status" && sub && positionals.length === 2;
   const webhook =
     command === "webhook" && (sub === "test" || sub === "status") && id && positionals.length === 3;
-  if (action !== "send" && !email && !webhook)
+  const marketing = action === "marketing query" || action === "marketing change";
+  if (action !== "send" && !email && !webhook && !marketing)
     throw new Usage("Invalid command or arguments. See --help.");
   if (!apiKey) throw new Usage("Set SENDOCK_API_KEY or a local SENDOCK_DEV_KEY.");
   const client = new Sendock({ baseUrl, apiKey });
+  if (marketing) {
+    const input = await readInput(256);
+    if (typeof input?.action !== "string") throw new Usage("Expected JSON with an action.");
+    const result =
+      sub === "query" ? await client.marketingQuery(input) : await client.marketingChange(input);
+    if (json) return result;
+    return {
+      success: true,
+      ...(result.id && { id: result.id }),
+      ...(result.count !== undefined && { count: result.count }),
+    };
+  }
   if (email) {
     const { id, status, recipients } = await client.getEmail(sub);
     return {
@@ -134,9 +156,20 @@ async function run() {
       nextAttemptAt: delivery.nextAttemptAt,
     };
   }
+  const { classification, "topic-id": topicId } = values;
+  if (
+    classification !== undefined &&
+    classification !== "transactional" &&
+    classification !== "marketing"
+  )
+    throw new Usage("Expected --classification transactional or marketing.");
+  if (topicId !== undefined && classification !== "marketing")
+    throw new Usage("--topic-id requires --classification marketing.");
   const key = values["idempotency-key"];
   const { id: emailId } = await client.sendEmail(
     {
+      ...(classification !== undefined && { classification }),
+      ...(topicId !== undefined && { topicId }),
       from: values.from ?? "hello@sendock.test",
       to: values.to ?? "reader@example.test",
       subject: values.subject ?? "Sendock test",

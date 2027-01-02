@@ -336,3 +336,69 @@ feedbackTests(() => stack);
 usageTests(() => stack);
 webhookTests(() => stack);
 dashboardTests(() => stack);
+
+it("delivers opted-in marketing to Mailpit and follows its private unsubscribe path", async () => {
+  const { pool, api, mailpit } = stack;
+  const org = randomUUID(),
+    secret = randomUUID();
+  await pool.query("insert into sendock.organizations(id,name) values($1,'Marketing fixture')", [
+    org,
+  ]);
+  await pool.query(
+    "insert into sendock.domains(organization_id,name,verified_at) values ($1,'updates.test',now())",
+    [org],
+  );
+  await pool.query(
+    "insert into sendock.api_keys(organization_id,digest,permissions) values ($1,$2,$3)",
+    [org, digest(secret), ["marketing:send", "marketing:manage", "contacts:write", "emails:read"]],
+  );
+  async function change(data: object) {
+    const result = await post(
+      api.replace(/emails$/, "marketing/change"),
+      data,
+      randomUUID(),
+      secret,
+    );
+    expect(result.status).toBe(200);
+    return result.json();
+  }
+  const message = {
+    ...msg,
+    classification: "marketing",
+    from: "newsletter@updates.test",
+    subject: "Approved fixture",
+  };
+  const { contacts } = await change({ action: "upsert", contacts: [{ email: msg.to }] });
+  await change({
+    action: "consent",
+    id: contacts[0].id,
+    status: "subscribed",
+    source: "Mailpit",
+    evidence: "fixture",
+  });
+  await change({
+    action: "settings",
+    enabled: true,
+    sender: message.from,
+    monthlyLimit: null,
+    reservation: 0,
+  });
+  const id = await submit(api, message, "opt-in", secret);
+  await expect.poll(async () => (await getWithKey()).status, { timeout: 20000 }).toBe("submitted");
+  async function getWithKey() {
+    return email.parse(await (await read(api, id, secret)).json());
+  }
+  expect((await getWithKey()).classification).toBe("marketing");
+  const captured = (await inbox()).find((m) => m.Subject === message.subject);
+  expect(captured).toBeDefined();
+  const mail = await (await fetch(`${mailpit}/message/${captured?.ID}`)).json();
+  const path = String(mail.Text).match(/\/v1\/marketing\/public\/[\w-]{43}/)?.[0];
+  if (!path) throw new Error("Missing preference path");
+  // Only follow the path on our disposable API's mapped port.
+  const response = await fetch(new URL(path, api), {
+    method: "POST",
+    body: new URLSearchParams({ "List-Unsubscribe": "One-Click" }),
+  });
+  expect(response.status).toBe(200);
+  expect((await post(api, message, "withdrawn", secret)).status).toBe(403);
+}, 30000);

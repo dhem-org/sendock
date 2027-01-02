@@ -71,6 +71,20 @@
       "when": 1768003200000,
       "tag": "0009_retention",
       "breakpoints": false
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1768089600000,
+      "tag": "0010_contacts",
+      "breakpoints": false
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1768176000000,
+      "tag": "0011_marketing",
+      "breakpoints": false
     }
   ]
 }

@@ -30,6 +30,7 @@ export const guides = {
     "api-keys": "API keys",
     domains: "Sender domains",
     delivery: "Email delivery",
+    marketing: "Contacts and consent",
     webhooks: "Webhooks",
     usage: "Usage and limits",
   },
@@ -38,6 +39,7 @@ export const guides = {
     operations: "Production operations",
     dashboard: "Dashboard",
     ses: "Amazon SES",
+    "marketing-runtime": "Marketing delivery",
   },
 };
 export function publicGuide(slug) {
@@ -74,6 +76,7 @@ export function publicMarkdown(path, title, markdown, origin = site) {
 }
 export const groups = {
   emails: "Emails",
+  marketing: "Marketing",
   suppressions: "Suppressions",
   domains: "Domains",
   "api-keys": "API keys",

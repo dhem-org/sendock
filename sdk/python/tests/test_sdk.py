@@ -76,6 +76,57 @@ class Tests(unittest.IsolatedAsyncioTestCase):
                             )
                         seen.clear()
 
+    def test_marketing(self) -> None:
+        requests: list[httpx.Request] = []
+
+        def handle(request: httpx.Request) -> httpx.Response:
+            requests.append(request)
+            return httpx.Response(200, json={"count": 1})
+
+        with Sendock(
+            "test", base_url=BASE, transport=httpx.MockTransport(handle)
+        ) as client:
+            client.marketing_change(
+                {
+                    "action": "upsert",
+                    "contacts": [
+                        {
+                            "email": "reader@example.test",
+                            "properties": {"score": 1, "active": False},
+                        }
+                    ],
+                }
+            )
+            result = client.marketing_query(
+                {
+                    "action": "list",
+                    "filter": {
+                        "join": "and",
+                        "groups": [
+                            {
+                                "join": "or",
+                                "conditions": [
+                                    {
+                                        "field": "property",
+                                        "key": "score",
+                                        "op": "gt",
+                                        "value": 0,
+                                    }
+                                ],
+                            }
+                        ],
+                    },
+                }
+            )
+        self.assertEqual(result["count"], 1)
+        self.assertEqual(
+            json.loads(requests[0].content)["contacts"][0]["properties"],
+            {"score": 1, "active": False},
+        )
+        self.assertEqual(
+            json.loads(requests[1].content)["filter"]["groups"][0]["join"], "or"
+        )
+
     def test_retries(self) -> None:
         seen: list[bytes] = []
 

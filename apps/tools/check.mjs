@@ -51,6 +51,37 @@ try {
     if (tool === "cli") {
       assert.equal(read(`${installed}/SDK-LICENSE`), read("sdk/node/LICENSE"));
       assert.equal(JSON.parse(run(["config", "--json"])).keyConfigured, false);
+      // Exercise the installed bundle without a server or any real credentials.
+      const mock = join(cwd, "mock.mjs");
+      writeFileSync(
+        mock,
+        `globalThis.fetch = async (url, init) => Response.json({
+        id: "fixture", count: 1, contacts: [{ email: "private@example.test" }],
+        path: url.pathname, body: JSON.parse(init.body),
+      });`,
+      );
+      const invoke = (args, input = "") =>
+        execFileSync(process.execPath, ["--import", mock, bin, ...args], {
+          cwd,
+          input,
+          encoding: "utf8",
+          env: { SENDOCK_DEV_KEY: "fixture" },
+          stdio: "pipe",
+        });
+      const list = { action: "list", limit: 10 };
+      const page = JSON.parse(invoke(["marketing", "query", "--json"], JSON.stringify(list)));
+      assert.equal(page.path, "/v1/marketing/query");
+      assert.deepEqual(page.body, list);
+      const change = JSON.stringify({
+        action: "upsert",
+        contacts: [{ email: "private@example.test" }],
+      });
+      assert.equal(
+        JSON.parse(invoke(["marketing", "change", "--json"], change)).path,
+        "/v1/marketing/change",
+      );
+      assert.doesNotMatch(invoke(["marketing", "change"], change), /private/);
+      assert.throws(() => invoke(["send", "--topic-id", "invalid"]), { status: 1 });
       continue;
     }
     assert.equal(read(`${installed}/DOCS-LICENSE`), read("docs/LICENSE"));
@@ -84,6 +115,11 @@ try {
         method: "tools/call",
         params: { name: "read_guide", arguments: { guide: "skills" } },
       },
+      {
+        id: 4,
+        method: "tools/call",
+        params: { name: "discover_api", arguments: { name: "marketingChange" } },
+      },
     ];
     const output = run(
       [],
@@ -106,6 +142,7 @@ try {
       ["discover_api", "read_guide", "search_docs"],
     );
     assert(responses.get(3).content[0].text === snapshot.skills);
+    assert.equal(JSON.parse(responses.get(4).content[0].text).path, "/marketing/change");
   }
   console.log("Verified isolated CLI and MCP installs, public files and snapshot freshness.");
 } finally {

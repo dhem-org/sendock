@@ -17,6 +17,8 @@
 - [Embedding](embedding.md): composition, local processes and ownership
 - [Domains](domains.md): registration, TXT challenges, ownership vs provider readiness, suspension
 - [API keys](api-keys.md): operator bootstrap, upgrade path, least privilege, rotation and pagination
+- [Contacts and consent](marketing.md): imports, segments, scoped keys, preferences and opt-out
+- [Marketing runtime](marketing-runtime.md): queues, providers, headers and worker setup
 - [Delivery](delivery.md): HTTP rules, recipient diagnostics, events, organization suppressions and reconciliation
 - [Usage and policy](usage.md): accounting, UTC limits, request throttling, sandbox, abuse controls and operator audit
 - [Customer webhooks](webhooks.md): endpoint grants, signing, verification, duplicate handling, retries, replay and safe testing

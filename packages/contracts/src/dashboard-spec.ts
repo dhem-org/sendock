@@ -17,6 +17,9 @@ const models = {
   OrganizationId: z.object({ id: c.resourceId }),
 };
 const resources = [
+  "MarketingQuery",
+  "MarketingChange",
+  "MarketingResult",
   "Domain",
   "DomainPage",
   "UpdateDomain",
@@ -119,6 +122,8 @@ function route(
 route("get", "/session", "session", "Session");
 route("post", "/organizations", "createOrganization", "OrganizationId", "NewOrganization", 201);
 route("post", "/invitations/accept", "acceptInvitation", "OrganizationId", "AcceptInvitation");
+route("post", `${org}/marketing/query`, "marketingQuery", "MarketingResult", "MarketingQuery");
+route("post", `${org}/marketing/change`, "marketingChange", "MarketingResult", "MarketingChange");
 route("get", `${org}/members`, "listTeam", "Team");
 route("patch", `${org}/members/{id}`, "changeRole", undefined, "Role");
 route("delete", `${org}/members/{id}`, "removeMember");

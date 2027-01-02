@@ -13,6 +13,8 @@ const request = {
     subject: "First receipt",
     text: "Captured locally.",
   },
+  MarketingChange: { action: "upsert", contacts: [{ email: address }] },
+  MarketingQuery: { action: "list", limit: 25 },
   AddSuppression: { address },
   RegisterDomain: { name },
   UpdateDomain: { state: "disabled" },
@@ -58,6 +60,7 @@ const zero = {
   billable: 0,
 };
 const responses = {
+  MarketingResult: { contacts: [{ id, email: address, status: "pending", createdAt }] },
   Acceptance: { id },
   Email: {
     id,
