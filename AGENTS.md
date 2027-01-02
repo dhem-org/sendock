@@ -12,6 +12,10 @@ Sendock is one transactional email API for standalone Node.js and embedded Expre
 - Operator controls: `bun run policy "$ORG_ID" operator-id /private/policy.json` replaces policy; use `suspend` or `restore` instead of the file for incidents. Requires `DATABASE_URL`. Never mount `configurePolicy` or trust customer-supplied policy/actor IDs. See [usage](docs/usage.md).
 - First admin: [operator bootstrap](docs/api-keys.md), not the development seed. Never print the output file, put it in the repo or add a public provisioning route.
 
+## Locations:
+- Server: ~/Desktop/Projects/dhem/servers/first-server
+- Micro-services: /home/developer/Desktop/Projects/dhem/servers/micro-services/sendock-worker 
+
 ## Boundaries
 
 - `packages/contracts`: Zod requests/responses. Run `bun run openapi` and review `docs/openapi.json` and `docs/dashboard.openapi.json` after changes; CI checks drift. Keep MIT SDKs independent of AGPL code.
